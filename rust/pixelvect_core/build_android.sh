@@ -11,12 +11,13 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 OUT_DIR="${SCRIPT_DIR}/../../app/src/main/jniLibs"
 
 mkdir -p "${OUT_DIR}"
+cd "${SCRIPT_DIR}"
 
 cargo ndk \
   -t arm64-v8a \
   -t armeabi-v7a \
   -t x86_64 \
   -o "${OUT_DIR}" \
-  build --release --manifest-path "${SCRIPT_DIR}/Cargo.toml"
+  build --release
 
 echo "Built native libraries into ${OUT_DIR}"
