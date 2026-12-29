@@ -1,0 +1,350 @@
+name: Android CI Checks & Versioned APK Build
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+  workflow_dispatch:
+    inputs:
+      version_name:
+        description: 'Optional versionName override (e.g. 1.2.0). Leave empty to derive from tag or version.properties.'
+        required: false
+        default: ''
+        type: string
+      version_code:
+        description: 'Optional numeric versionCode override. Leave empty to auto-compute.'
+        required: false
+        default: ''
+        type: string
+      build_release:
+        description: 'Also build signed Release APK & AAB (requires KEYSTORE_BASE64, STORE_PASSWORD, KEY_PASSWORD secrets)'
+        required: false
+        default: false
+        type: boolean
+      build_aab:
+        description: 'Also build signed Play Store App Bundle (.aab) when release signing secrets are set'
+        required: false
+        default: true
+        type: boolean
+
+concurrency:
+  group: android-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  check:
+    name: Verify, Unit Tests & Lint
+    runs-on: ubuntu-latest
+    outputs:
+      version_name: ${{ steps.resolve_version.outputs.version_name }}
+      version_code: ${{ steps.resolve_version.outputs.version_code }}
+      git_sha: ${{ steps.resolve_version.outputs.git_sha }}
+      build_time_utc: ${{ steps.resolve_version.outputs.build_time_utc }}
+      is_release_tag: ${{ steps.resolve_version.outputs.is_release_tag }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Resolve semantic version & build code
+        id: resolve_version
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          # Read defaults from version.properties
+          MAJOR=$(grep -E '^VERSION_MAJOR=' version.properties | cut -d'=' -f2 | tr -d '[:space:]')
+          MINOR=$(grep -E '^VERSION_MINOR=' version.properties | cut -d'=' -f2 | tr -d '[:space:]')
+          PATCH=$(grep -E '^VERSION_PATCH=' version.properties | cut -d'=' -f2 | tr -d '[:space:]')
+          PROP_CODE=$(grep -E '^VERSION_CODE=' version.properties | cut -d'=' -f2 | tr -d '[:space:]')
+
+          MAJOR="${MAJOR:-1}"
+          MINOR="${MINOR:-0}"
+          PATCH="${PATCH:-0}"
+          PROP_CODE="${PROP_CODE:-1}"
+
+          BASE_VERSION="${MAJOR}.${MINOR}.${PATCH}"
+          GIT_SHA=$(git rev-parse --short=7 HEAD)
+          BUILD_TIME_UTC=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
+          IS_RELEASE_TAG="false"
+
+          # Determine versionName
+          if [[ -n "${{ inputs.version_name }}" ]]; then
+            VERSION_NAME="${{ inputs.version_name }}"
+          elif [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            VERSION_NAME="${GITHUB_REF#refs/tags/v}"
+            IS_RELEASE_TAG="true"
+          elif [[ "${GITHUB_EVENT_NAME}" == "pull_request" ]]; then
+            VERSION_NAME="${BASE_VERSION}-pr.${{ github.event.number }}"
+          else
+            VERSION_NAME="${BASE_VERSION}+${GITHUB_RUN_NUMBER}"
+          fi
+
+          # Determine monotonically increasing versionCode
+          if [[ -n "${{ inputs.version_code }}" ]]; then
+            VERSION_CODE="${{ inputs.version_code }}"
+          else
+            COMMIT_COUNT=$(git rev-list --count HEAD || echo 1)
+            RUN_NUM="${GITHUB_RUN_NUMBER:-1}"
+            VERSION_CODE=$(( PROP_CODE > COMMIT_COUNT ? PROP_CODE : COMMIT_COUNT ))
+            VERSION_CODE=$(( VERSION_CODE > RUN_NUM ? VERSION_CODE : RUN_NUM ))
+          fi
+
+          echo "version_name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
+          echo "version_code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
+          echo "git_sha=${GIT_SHA}" >> "$GITHUB_OUTPUT"
+          echo "build_time_utc=${BUILD_TIME_UTC}" >> "$GITHUB_OUTPUT"
+          echo "is_release_tag=${IS_RELEASE_TAG}" >> "$GITHUB_OUTPUT"
+
+          {
+            echo "### Resolved App Version"
+            echo "- **Version Name:** \`${VERSION_NAME}\`"
+            echo "- **Version Code:** \`${VERSION_CODE}\`"
+            echo "- **Git SHA:** \`${GIT_SHA}\`"
+            echo "- **Build Time (UTC):** \`${BUILD_TIME_UTC}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Accept Android SDK licenses
+        shell: bash
+        run: |
+          SDKMANAGER="${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager"
+          if [[ -x "${SDKMANAGER}" ]]; then
+            yes | "${SDKMANAGER}" --licenses >/dev/null || true
+          fi
+
+      - name: Restore debug keystore
+        shell: bash
+        run: |
+          if [[ ! -f debug.keystore && -f debug.keystore.base64 ]]; then
+            base64 --decode debug.keystore.base64 > debug.keystore
+          fi
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x ./gradlew
+
+      - name: Setup Gradle cache
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Set up Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Rust dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust/pixelvect_core
+
+      - name: Run Rust pixelvect_core unit tests
+        run: cargo test --manifest-path rust/pixelvect_core/Cargo.toml
+
+      - name: Run unit & Robolectric tests
+        run: |
+          ./gradlew :app:testDebugUnitTest --stacktrace \
+            -PappVersionName="${{ steps.resolve_version.outputs.version_name }}" \
+            -PappVersionCode="${{ steps.resolve_version.outputs.version_code }}" \
+            -PgitSha="${{ steps.resolve_version.outputs.git_sha }}" \
+            -PbuildTimeUtc="${{ steps.resolve_version.outputs.build_time_utc }}"
+
+      - name: Run Android Lint checks
+        run: |
+          ./gradlew :app:lintDebug --stacktrace \
+            -PappVersionName="${{ steps.resolve_version.outputs.version_name }}" \
+            -PappVersionCode="${{ steps.resolve_version.outputs.version_code }}" \
+            -PgitSha="${{ steps.resolve_version.outputs.git_sha }}" \
+            -PbuildTimeUtc="${{ steps.resolve_version.outputs.build_time_utc }}"
+
+      - name: Upload test & lint reports
+        if: failure()
+        continue-on-error: true
+        uses: actions/upload-artifact@v7
+        with:
+          name: check-reports-v${{ steps.resolve_version.outputs.version_name }}-b${{ steps.resolve_version.outputs.version_code }}
+          path: |
+            app/build/reports/tests/testDebugUnitTest/
+            app/build/reports/lint-results-debug.html
+            app/build/reports/lint-results-debug.xml
+          if-no-files-found: ignore
+          retention-days: 3
+
+  build_apk:
+    name: Build Versioned APK
+    needs: check
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Accept Android SDK licenses
+        shell: bash
+        run: |
+          SDKMANAGER="${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager"
+          if [[ -x "${SDKMANAGER}" ]]; then
+            yes | "${SDKMANAGER}" --licenses >/dev/null || true
+          fi
+
+      - name: Restore debug keystore
+        shell: bash
+        run: |
+          if [[ ! -f debug.keystore && -f debug.keystore.base64 ]]; then
+            base64 --decode debug.keystore.base64 > debug.keystore
+          fi
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x ./gradlew
+
+      - name: Setup Gradle cache
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Set up Rust toolchain with Android targets
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
+
+      - name: Cache Rust dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust/pixelvect_core
+
+      - name: Install cargo-ndk
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-ndk
+
+      - name: Cross-compile Rust pixelvect_core (.so) into jniLibs
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "${ANDROID_NDK_HOME:-}" ]]; then
+            if [[ -n "${ANDROID_NDK_LATEST_HOME:-}" && -d "${ANDROID_NDK_LATEST_HOME}" ]]; then
+              export ANDROID_NDK_HOME="${ANDROID_NDK_LATEST_HOME}"
+            elif [[ -n "${ANDROID_NDK_ROOT:-}" && -d "${ANDROID_NDK_ROOT}" ]]; then
+              export ANDROID_NDK_HOME="${ANDROID_NDK_ROOT}"
+            else
+              NDK_DIR=$(ls -d "${ANDROID_HOME}/ndk/"* 2>/dev/null | sort -V | tail -n 1 || true)
+              if [[ -n "${NDK_DIR}" ]]; then
+                export ANDROID_NDK_HOME="${NDK_DIR}"
+              else
+                SDKMANAGER="${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager"
+                yes | "${SDKMANAGER}" "ndk;27.2.12479018" >/dev/null
+                export ANDROID_NDK_HOME="${ANDROID_HOME}/ndk/27.2.12479018"
+              fi
+            fi
+          fi
+          echo "Using ANDROID_NDK_HOME=${ANDROID_NDK_HOME}"
+          cargo ndk \
+            -t arm64-v8a \
+            -t armeabi-v7a \
+            -t x86_64 \
+            -o app/src/main/jniLibs \
+            build --manifest-path rust/pixelvect_core/Cargo.toml --release
+
+      - name: Build Debug APK with integrated version
+        run: |
+          ./gradlew :app:assembleDebug --stacktrace \
+            -PappVersionName="${{ needs.check.outputs.version_name }}" \
+            -PappVersionCode="${{ needs.check.outputs.version_code }}" \
+            -PgitSha="${{ needs.check.outputs.git_sha }}" \
+            -PbuildTimeUtc="${{ needs.check.outputs.build_time_utc }}"
+
+      - name: Stage versioned Debug APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          SAFE_VER=$(echo "${{ needs.check.outputs.version_name }}" | tr '+/' '--')
+          DEBUG_APK="dist/PixelVect-v${SAFE_VER}-b${{ needs.check.outputs.version_code }}-debug.apk"
+          cp app/build/outputs/apk/debug/app-debug.apk "${DEBUG_APK}"
+          sha256sum "${DEBUG_APK}" > "${DEBUG_APK}.sha256"
+          echo "debug_apk=${DEBUG_APK}" >> "$GITHUB_ENV"
+
+      - name: Upload Debug APK artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: PixelVect-debug-v${{ needs.check.outputs.version_name }}-b${{ needs.check.outputs.version_code }}
+          path: |
+            dist/*-debug.apk
+            dist/*-debug.apk.sha256
+          retention-days: 3
+
+      - name: Check if Release signing secrets are configured
+        id: release_check
+        shell: bash
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [[ -n "${KEYSTORE_BASE64}" && -n "${STORE_PASSWORD}" && -n "${KEY_PASSWORD}" ]]; then
+            echo "can_sign_release=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "can_sign_release=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build signed Release APK & AAB (when secrets are set on tag / main / manual)
+        if: >-
+          steps.release_check.outputs.can_sign_release == 'true' &&
+          (needs.check.outputs.is_release_tag == 'true' || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master' || inputs.build_release == true)
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "${KEYSTORE_BASE64}" | base64 --decode > my-upload-key.jks
+          export KEYSTORE_PATH="${PWD}/my-upload-key.jks"
+          ./gradlew :app:assembleRelease --stacktrace \
+            -PappVersionName="${{ needs.check.outputs.version_name }}" \
+            -PappVersionCode="${{ needs.check.outputs.version_code }}" \
+            -PgitSha="${{ needs.check.outputs.git_sha }}" \
+            -PbuildTimeUtc="${{ needs.check.outputs.build_time_utc }}"
+
+          SAFE_VER=$(echo "${{ needs.check.outputs.version_name }}" | tr '+/' '--')
+          RELEASE_APK="dist/PixelVect-v${SAFE_VER}-b${{ needs.check.outputs.version_code }}-release.apk"
+          cp app/build/outputs/apk/release/app-release.apk "${RELEASE_APK}"
+          sha256sum "${RELEASE_APK}" > "${RELEASE_APK}.sha256"
+
+          if [[ "${{ inputs.build_aab }}" != "false" ]]; then
+            ./gradlew :app:bundleRelease --stacktrace \
+              -PappVersionName="${{ needs.check.outputs.version_name }}" \
+              -PappVersionCode="${{ needs.check.outputs.version_code }}" \
+              -PgitSha="${{ needs.check.outputs.git_sha }}" \
+              -PbuildTimeUtc="${{ needs.check.outputs.build_time_utc }}"
+            RELEASE_AAB="dist/PixelVect-v${SAFE_VER}-b${{ needs.check.outputs.version_code }}-release.aab"
+            cp app/build/outputs/bundle/release/app-release.aab "${RELEASE_AAB}"
+            sha256sum "${RELEASE_AAB}" > "${RELEASE_AAB}.sha256"
+          fi
+          rm -f my-upload-key.jks
+
+      - name: Upload Release APK & AAB artifacts
+        if: >-
+          steps.release_check.outputs.can_sign_release == 'true' &&
+          (needs.check.outputs.is_release_tag == 'true' || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master' || inputs.build_release == true)
+        uses: actions/upload-artifact@v7
+        with:
+          name: PixelVect-release-v${{ needs.check.outputs.version_name }}-b${{ needs.check.outputs.version_code }}
+          path: |
+            dist/*-release.apk
+            dist/*-release.apk.sha256
+            dist/*-release.aab
+            dist/*-release.aab.sha256
+          if-no-files-found: ignore
+          retention-days: 14

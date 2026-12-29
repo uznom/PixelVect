@@ -1,0 +1,6 @@
+{
+  "name": "PixelVect",
+  "description": "Professional-grade offline vector illustration, path design, and custom typography editor with 3D effects, layers, and shader overlays.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

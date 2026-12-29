@@ -1,0 +1,275 @@
+name: Build APK & GitHub Release
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Release tag (e.g. v1.1.0). Leave empty to auto-generate from version.properties + run number.'
+        required: false
+        default: ''
+        type: string
+      version_code:
+        description: 'Optional numeric versionCode override. Leave empty to auto-compute.'
+        required: false
+        default: ''
+        type: string
+      include_rust_ndk:
+        description: 'Cross-compile native Rust pixelvect_core (.so) into the APK'
+        required: false
+        default: true
+        type: boolean
+      build_aab:
+        description: 'Also build signed Play Store App Bundle (.aab) when release secrets are set'
+        required: false
+        default: true
+        type: boolean
+      prerelease:
+        description: 'Mark GitHub Release as pre-release'
+        required: false
+        default: false
+        type: boolean
+      release_notes:
+        description: 'Optional custom release notes prepended to auto-generated notes'
+        required: false
+        default: ''
+        type: string
+
+concurrency:
+  group: release-apk-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  build_and_release:
+    name: Build APK & Publish Release
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Resolve release tag & version metadata
+        id: meta
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          MAJOR=$(grep -E '^VERSION_MAJOR=' version.properties | cut -d'=' -f2 | tr -d '[:space:]' || true)
+          MINOR=$(grep -E '^VERSION_MINOR=' version.properties | cut -d'=' -f2 | tr -d '[:space:]' || true)
+          PATCH=$(grep -E '^VERSION_PATCH=' version.properties | cut -d'=' -f2 | tr -d '[:space:]' || true)
+          PROP_CODE=$(grep -E '^VERSION_CODE=' version.properties | cut -d'=' -f2 | tr -d '[:space:]' || true)
+
+          BASE_VERSION="${MAJOR:-1}.${MINOR:-0}.${PATCH:-0}"
+          PROP_CODE="${PROP_CODE:-1}"
+          GIT_SHA=$(git rev-parse --short=7 HEAD)
+          BUILD_TIME_UTC=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
+
+          if [[ -n "${{ inputs.release_tag }}" ]]; then
+            RELEASE_TAG="${{ inputs.release_tag }}"
+            [[ "${RELEASE_TAG}" == v* ]] || RELEASE_TAG="v${RELEASE_TAG}"
+            VERSION_NAME="${RELEASE_TAG#v}"
+          elif [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            RELEASE_TAG="${GITHUB_REF#refs/tags/}"
+            VERSION_NAME="${RELEASE_TAG#v}"
+          else
+            VERSION_NAME="${BASE_VERSION}.${GITHUB_RUN_NUMBER}"
+            RELEASE_TAG="v${VERSION_NAME}"
+          fi
+
+          if [[ -n "${{ inputs.version_code }}" ]]; then
+            VERSION_CODE="${{ inputs.version_code }}"
+          else
+            COMMIT_COUNT=$(git rev-list --count HEAD || echo 1)
+            RUN_NUM="${GITHUB_RUN_NUMBER:-1}"
+            VERSION_CODE=$(( PROP_CODE > COMMIT_COUNT ? PROP_CODE : COMMIT_COUNT ))
+            VERSION_CODE=$(( VERSION_CODE > RUN_NUM ? VERSION_CODE : RUN_NUM ))
+          fi
+
+          SAFE_VER=$(echo "${VERSION_NAME}" | tr '+/' '--')
+
+          echo "release_tag=${RELEASE_TAG}" >> "$GITHUB_OUTPUT"
+          echo "version_name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
+          echo "safe_ver=${SAFE_VER}" >> "$GITHUB_OUTPUT"
+          echo "version_code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
+          echo "git_sha=${GIT_SHA}" >> "$GITHUB_OUTPUT"
+          echo "build_time_utc=${BUILD_TIME_UTC}" >> "$GITHUB_OUTPUT"
+
+          {
+            echo "### PixelVect Studio Release Build"
+            echo "- **Release Tag:** \`${RELEASE_TAG}\`"
+            echo "- **Version Name:** \`${VERSION_NAME}\`"
+            echo "- **Version Code:** \`${VERSION_CODE}\`"
+            echo "- **Git SHA:** \`${GIT_SHA}\`"
+            echo "- **Build Time (UTC):** \`${BUILD_TIME_UTC}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Accept Android SDK licenses
+        shell: bash
+        run: |
+          SDKMANAGER="${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager"
+          if [[ -x "${SDKMANAGER}" ]]; then
+            yes | "${SDKMANAGER}" --licenses >/dev/null || true
+          fi
+
+      - name: Restore debug keystore
+        shell: bash
+        run: |
+          if [[ ! -f debug.keystore && -f debug.keystore.base64 ]]; then
+            base64 --decode debug.keystore.base64 > debug.keystore
+          fi
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x ./gradlew
+
+      - name: Setup Gradle cache
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Set up Rust toolchain with Android targets
+        if: inputs.include_rust_ndk != false
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
+
+      - name: Cache Rust dependencies
+        if: inputs.include_rust_ndk != false
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust/pixelvect_core
+
+      - name: Install cargo-ndk
+        if: inputs.include_rust_ndk != false
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-ndk
+
+      - name: Cross-compile Rust pixelvect_core (.so) into jniLibs
+        if: inputs.include_rust_ndk != false
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "${ANDROID_NDK_HOME:-}" ]]; then
+            if [[ -n "${ANDROID_NDK_LATEST_HOME:-}" && -d "${ANDROID_NDK_LATEST_HOME}" ]]; then
+              export ANDROID_NDK_HOME="${ANDROID_NDK_LATEST_HOME}"
+            elif [[ -n "${ANDROID_NDK_ROOT:-}" && -d "${ANDROID_NDK_ROOT}" ]]; then
+              export ANDROID_NDK_HOME="${ANDROID_NDK_ROOT}"
+            else
+              NDK_DIR=$(ls -d "${ANDROID_HOME}/ndk/"* 2>/dev/null | sort -V | tail -n 1 || true)
+              if [[ -n "${NDK_DIR}" ]]; then
+                export ANDROID_NDK_HOME="${NDK_DIR}"
+              else
+                SDKMANAGER="${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager"
+                yes | "${SDKMANAGER}" "ndk;27.2.12479018" >/dev/null
+                export ANDROID_NDK_HOME="${ANDROID_HOME}/ndk/27.2.12479018"
+              fi
+            fi
+          fi
+          echo "Using ANDROID_NDK_HOME=${ANDROID_NDK_HOME}"
+          cargo ndk \
+            -t arm64-v8a \
+            -t armeabi-v7a \
+            -t x86_64 \
+            -o app/src/main/jniLibs \
+            build --manifest-path rust/pixelvect_core/Cargo.toml --release
+
+      - name: Check if Release signing secrets are configured
+        id: signing
+        shell: bash
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [[ -n "${KEYSTORE_BASE64}" && -n "${STORE_PASSWORD}" && -n "${KEY_PASSWORD}" ]]; then
+            echo "can_sign_release=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "can_sign_release=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build signed Release APK & AAB
+        if: steps.signing.outputs.can_sign_release == 'true'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          echo "${KEYSTORE_BASE64}" | base64 --decode > my-upload-key.jks
+          export KEYSTORE_PATH="${PWD}/my-upload-key.jks"
+
+          ./gradlew :app:assembleRelease --stacktrace \
+            -PappVersionName="${{ steps.meta.outputs.version_name }}" \
+            -PappVersionCode="${{ steps.meta.outputs.version_code }}" \
+            -PgitSha="${{ steps.meta.outputs.git_sha }}" \
+            -PbuildTimeUtc="${{ steps.meta.outputs.build_time_utc }}"
+
+          RELEASE_APK="dist/PixelVect-v${{ steps.meta.outputs.safe_ver }}-b${{ steps.meta.outputs.version_code }}-release.apk"
+          cp app/build/outputs/apk/release/app-release.apk "${RELEASE_APK}"
+          sha256sum "${RELEASE_APK}" > "${RELEASE_APK}.sha256"
+
+          if [[ "${{ inputs.build_aab }}" != "false" ]]; then
+            ./gradlew :app:bundleRelease --stacktrace \
+              -PappVersionName="${{ steps.meta.outputs.version_name }}" \
+              -PappVersionCode="${{ steps.meta.outputs.version_code }}" \
+              -PgitSha="${{ steps.meta.outputs.git_sha }}" \
+              -PbuildTimeUtc="${{ steps.meta.outputs.build_time_utc }}"
+
+            RELEASE_AAB="dist/PixelVect-v${{ steps.meta.outputs.safe_ver }}-b${{ steps.meta.outputs.version_code }}-release.aab"
+            cp app/build/outputs/bundle/release/app-release.aab "${RELEASE_AAB}"
+            sha256sum "${RELEASE_AAB}" > "${RELEASE_AAB}.sha256"
+          fi
+          rm -f my-upload-key.jks
+
+      - name: Build installable Debug APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          ./gradlew :app:assembleDebug --stacktrace \
+            -PappVersionName="${{ steps.meta.outputs.version_name }}" \
+            -PappVersionCode="${{ steps.meta.outputs.version_code }}" \
+            -PgitSha="${{ steps.meta.outputs.git_sha }}" \
+            -PbuildTimeUtc="${{ steps.meta.outputs.build_time_utc }}"
+
+          DEBUG_APK="dist/PixelVect-v${{ steps.meta.outputs.safe_ver }}-b${{ steps.meta.outputs.version_code }}-debug.apk"
+          cp app/build/outputs/apk/debug/app-debug.apk "${DEBUG_APK}"
+          sha256sum "${DEBUG_APK}" > "${DEBUG_APK}.sha256"
+
+      - name: Upload Build Artifacts
+        continue-on-error: true
+        uses: actions/upload-artifact@v7
+        with:
+          name: PixelVect-${{ steps.meta.outputs.release_tag }}-b${{ steps.meta.outputs.version_code }}
+          path: |
+            dist/*.apk
+            dist/*.aab
+            dist/*.sha256
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ steps.meta.outputs.release_tag }}
+          name: PixelVect Studio ${{ steps.meta.outputs.release_tag }}
+          body: ${{ inputs.release_notes }}
+          prerelease: ${{ inputs.prerelease == true }}
+          generate_release_notes: true
+          files: |
+            dist/*.apk
+            dist/*.aab
+            dist/*.sha256

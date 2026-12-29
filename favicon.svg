@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<svg width="100%" height="100%" viewBox="0 0 1000 1000" version="1.1" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" xml:space="preserve" xmlns:serif="http://www.serif.com/" style="fill-rule:evenodd;clip-rule:evenodd;stroke-linejoin:round;stroke-miterlimit:2;">
+    <rect x="-104" y="-38" width="1184" height="1089" style="fill:white;"/>
+    <g transform="matrix(1,0,0,1,-11.678821,-14.042556)">
+        <path d="M883.212,355.314L883.212,656.365C883.212,771.091 790.069,864.234 675.343,864.234L348.015,864.234C233.289,864.234 140.146,771.091 140.146,656.365L140.146,355.314C140.146,240.588 233.289,147.445 348.015,147.445L675.343,147.445C790.069,147.445 883.212,240.588 883.212,355.314Z" style="fill:rgb(38,60,217);"/>
+    </g>
+    <g transform="matrix(7.229007,0,0,7.229007,-1172.571382,-3308.239256)">
+        <g transform="matrix(0.138332,-0,-0,0.138332,162.203648,457.633951)">
+            <use xlink:href="#_Image1" x="308.505" y="522.797" width="635px" height="269px"/>
+        </g>
+    </g>
+    <g transform="matrix(7.229007,0,0,7.229007,-1172.571382,-3308.239256)">
+        <g transform="matrix(0.138332,-0,-0,0.138332,162.203648,457.633951)">
+            <use xlink:href="#_Image1" x="308.505" y="522.797" width="635px" height="269px"/>
+        </g>
+    </g>
+    <defs>
+        <image id="_Image1" width="635px" height="269px" xlink:href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAnsAAAENCAYAAAB3p6PWAAAACXBIWXMAAA7EAAAOxAGVKw4bAAAgAElEAAAOxAGVKw4bAAAgAElEAAAOxAGVKw4bAAAgAElEAAAOxAGVKw4bAAAgAElEAAAOxAGVKw4bAAAgAElEAAAOxAGVKw4bAAAgAElEAAAOxAGVKw4bAAAgAElEAAAOxAGVKw4bAAAgAElEAAAOxAGVKw4bAAAgAElEAAAOxAGVKw4bAAAgAElEAAAOxAGVKw4bAAAgAElEAAAOxAGVKw4bAAAgAElEAAAOxAGVKw4bAAAgAElEAAAOxAGVKw4bAAAgAElEAAAOxAGVKw4bAAAgAElEAAAOxAGVKw4bAAAgAElEAAAOxAGVKw4bAAAgAElEAAAOxAGVKw4bAAAgAElEAAAOxAGVKw4bAAAgAElEAAAOxAGVKw4bAAAgAElEAAAOxAGVKw4bAAAgAElEAAAOxAGVKw4bAAAgAElEAAAOxAGVKw4bAAAgAElEAAAOxAGVKw4bAAAgAElEAAAOxAGVKw4bAAAgAElEAAAOxAGVKw4bAAAgAElEAAAOxAGVKw4bAAAgAElEAAAOxAGVKw4bAAAgAElEAAAOxAGVKw4bAAAgAElEAAAOxAGVKw4bAAAgAElEAAAOxAGVKw4bAAAgAElEAAAOxAGVKw4bAAAgAElEAAAOxAGVKw4bAAAgAElEAAAOxAGVKw4bAAAgAElEAAAOxAGVKw4bAAAgAElEAAAOxAGVKw4bAAAgAElEAAAOxAGVKw4bAAAgAElEAAAOxAGVKw4bAAAgAElEAAAOxAGVKw4bAAAgAElEAAAOxAGVKw4bAAAgAElEAAAOxAGVKw4bAAAgAElEAAAOxAGVKw4bAAAgAElEAAAOxAGVKw4bAAAgAElEAAAOxAGVKw4bAAAgAElEAAAOxAGVKw4bAAAgAElEAAAOxAGVKw4bAAAgAElEAAAOxAGVKw4bAAAgAElEAAAOxAGVKw4bAAAgAElEAAAOxAGVKw4bAAAgAElEAAAOxAGVKw4bAAAgAElEAAAOxAGVKw4bAAAgAElEAAAOxAGVKw4bAAAgAElEAAAOxAGVKw39Mv6feve0/W9bXe6trXeunfdvv6df+upX/v6unfqtrXeXet/Y9p/fTfuvWteXl5efT2v+veTtdvWeunvXunXfXep79Z+/v5tf8/Xvu9reQ6/++1uunf8vfe/bve0vWfdveTtdvWevnfdv/bUfaXHvv/vuvvuvvX+Xvdf0fdvv9p9NfpHvv++t09q/S/Y9uXf8efX/Lp+/S//Y9pe9veTtdvWevfeunSfffF++tfu/v/v8ffv7tf49K9Yfnt9u8BfevtZ99ffg++9atg++9atXf3ve++unG/G/9vte9r9Xet/Y9uufE/CvevunvXv/fuvs/Y9Yfnu8v8MhV/+unG/G9unfdvvtdv6unvvunbeu//We/"/>
+    </defs>
+</svg>

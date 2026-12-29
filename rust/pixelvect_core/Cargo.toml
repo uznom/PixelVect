@@ -1,0 +1,20 @@
+[package]
+name = "pixelvect_core"
+version = "0.1.0"
+edition = "2021"
+description = "Parallel Rust native image, 3D SDF PBR, GIF quantization, and vectorizer kernels for PixelVect Studio"
+
+[lib]
+name = "pixelvect_core"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+jni = "0.21"
+rayon = "1.12"
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+strip = true
+panic = "abort"
