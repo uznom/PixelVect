@@ -211,7 +211,10 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p dist
-          echo "${KEYSTORE_BASE64}" | base64 --decode > my-upload-key.jks
+          CLEAN_B64="$(printf '%s' "${KEYSTORE_BASE64}" | tr -d '[:space:]')"
+          printf '%s' "${CLEAN_B64}" | base64 --decode > my-upload-key.jks
+          echo "Decoded keystore size: $(wc -c < my-upload-key.jks) bytes"
+          keytool -list -keystore my-upload-key.jks -storepass "${STORE_PASSWORD}" -alias pixelvect >/dev/null
           export KEYSTORE_PATH="${PWD}/my-upload-key.jks"
 
           ./gradlew :app:assembleRelease --stacktrace \
