@@ -13,7 +13,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -552,7 +552,7 @@ fun RichTextSpanEditor(
                 onClick = { showCustomSpanColorPicker = true },
                 modifier = Modifier.size(48.dp).testTag("rich_text_custom_color_btn")
             ) {
-                Icon(Icons.Default.Colorize, contentDescription = "Custom Span Color", modifier = Modifier.size(20.dp))
+                Icon(Icons.Rounded.Colorize, contentDescription = "Custom Span Color", modifier = Modifier.size(20.dp))
             }
             quickColors.forEachIndexed { idx, argb ->
                 val isSelected = activeSpan?.color == argb
@@ -665,8 +665,8 @@ fun ProDrawFloatingDock(
             .testTag("pro_draw_dock"),
         shape = RoundedCornerShape(20.dp),
         color = colorScheme.surfaceContainerHigh.copy(alpha = 0.96f),
-        border = BorderStroke(1.dp, colorScheme.outlineVariant),
-        tonalElevation = 4.dp
+        border = BorderStroke(0.5.dp, colorScheme.outlineVariant),
+        tonalElevation = 0.dp
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
@@ -703,22 +703,70 @@ fun ProDrawFloatingDock(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text("Size", fontSize = 11.sp, color = colorScheme.onSurfaceVariant)
+                Text("Size", fontSize = 11.sp, color = colorScheme.onSurfaceVariant, modifier = Modifier.widthIn(min = 42.dp))
                 StudioSlider(
                     value = settings.brushSize,
                     onValueChange = { onUpdateSettings(settings.copy(brushSize = it)) },
                     valueRange = 2f..64f,
                     modifier = Modifier.weight(1f)
                 )
-                Text("Smooth", fontSize = 11.sp, color = colorScheme.onSurfaceVariant)
+                Text(
+                    "${settings.brushSize.roundToInt()}px",
+                    fontFamily = MonoFontFamily,
+                    fontSize = 11.sp,
+                    color = colorScheme.primary,
+                    modifier = Modifier.widthIn(min = 38.dp)
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text("Smooth", fontSize = 11.sp, color = colorScheme.onSurfaceVariant, modifier = Modifier.widthIn(min = 42.dp))
                 StudioSlider(
                     value = settings.smoothing,
                     onValueChange = { onUpdateSettings(settings.copy(smoothing = it)) },
                     valueRange = 0f..1f,
-                    modifier = Modifier.weight(0.9f)
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("pro_draw_smoothing_slider")
                 )
+                Text(
+                    if (settings.smoothing <= 0.02f) "Off" else "${(settings.smoothing * 100).roundToInt()}%",
+                    fontFamily = MonoFontFamily,
+                    fontSize = 11.sp,
+                    color = colorScheme.primary,
+                    modifier = Modifier.widthIn(min = 38.dp)
+                )
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Stabilizer:", fontSize = 11.sp, color = colorScheme.onSurfaceVariant)
+                listOf(
+                    0f to "Off",
+                    0.35f to "Light",
+                    0.65f to "Smooth",
+                    0.92f to "Ultra"
+                ).forEach { (level, label) ->
+                    FilterChip(
+                        selected = kotlin.math.abs(settings.smoothing - level) < 0.06f,
+                        onClick = { onUpdateSettings(settings.copy(smoothing = level)) },
+                        label = { Text(label, fontSize = 11.sp, maxLines = 1) },
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("pro_draw_smooth_chip_${label.lowercase()}")
+                    )
+                }
             }
 
             Row(
@@ -901,6 +949,9 @@ fun ArtboardStripBar(
             var heightText by remember(idx, page.height) { mutableStateOf(page.height.roundToInt().toString()) }
             AlertDialog(
                 onDismissRequest = { editingIndex = null },
+                containerColor = com.example.ui.theme.LocalHyperColors.current.cardSurface,
+                tonalElevation = 0.dp,
+                shape = RoundedCornerShape(24.dp),
                 title = { Text("Edit Artboard Page") },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -973,8 +1024,8 @@ fun ArtboardStripBar(
             .testTag("artboard_strip_bar"),
         shape = RoundedCornerShape(16.dp),
         color = colorScheme.surfaceContainerHigh,
-        border = BorderStroke(1.dp, colorScheme.outlineVariant),
-        tonalElevation = 2.dp
+        border = BorderStroke(0.5.dp, colorScheme.outlineVariant),
+        tonalElevation = 0.dp
     ) {
         Row(
             modifier = Modifier
@@ -1027,20 +1078,20 @@ fun ArtboardStripBar(
                                     onClick = { editingIndex = idx },
                                     modifier = Modifier.size(48.dp).testTag("edit_artboard_page_btn")
                                 ) {
-                                    Icon(Icons.Default.Edit, contentDescription = "Edit Artboard Size & Name", modifier = Modifier.size(18.dp))
+                                    Icon(Icons.Rounded.Edit, contentDescription = "Edit Artboard Size & Name", modifier = Modifier.size(18.dp))
                                 }
                                 IconButton(
                                     onClick = { onDuplicate(idx) },
                                     modifier = Modifier.size(48.dp)
                                 ) {
-                                    Icon(Icons.Default.ContentCopy, contentDescription = "Duplicate Artboard", modifier = Modifier.size(18.dp))
+                                    Icon(Icons.Rounded.ContentCopy, contentDescription = "Duplicate Artboard", modifier = Modifier.size(18.dp))
                                 }
                                 if (artboards.size > 1) {
                                     IconButton(
                                         onClick = { onDelete(idx) },
                                         modifier = Modifier.size(48.dp)
                                     ) {
-                                        Icon(Icons.Default.Delete, contentDescription = "Delete Artboard", tint = colorScheme.error, modifier = Modifier.size(18.dp))
+                                        Icon(Icons.Rounded.Delete, contentDescription = "Delete Artboard", tint = colorScheme.error, modifier = Modifier.size(18.dp))
                                     }
                                 }
                             }
@@ -1055,16 +1106,16 @@ fun ArtboardStripBar(
                 ),
                 modifier = Modifier.size(48.dp).testTag("artboard_overview_toggle")
             ) {
-                Icon(Icons.Default.GridView, contentDescription = "Side-by-Side Artboard Overview", modifier = Modifier.size(20.dp))
+                Icon(Icons.Rounded.GridView, contentDescription = "Side-by-Side Artboard Overview", modifier = Modifier.size(20.dp))
             }
             FilledTonalIconButton(
                 onClick = onAdd,
                 modifier = Modifier.size(48.dp).testTag("add_artboard_button")
             ) {
-                Icon(Icons.Default.Add, contentDescription = "Add Artboard")
+                Icon(Icons.Rounded.Add, contentDescription = "Add Artboard")
             }
             IconButton(onClick = onClose, modifier = Modifier.size(48.dp)) {
-                Icon(Icons.Default.Close, contentDescription = "Close Artboards", modifier = Modifier.size(20.dp))
+                Icon(Icons.Rounded.Close, contentDescription = "Close Artboards", modifier = Modifier.size(20.dp))
             }
         }
     }

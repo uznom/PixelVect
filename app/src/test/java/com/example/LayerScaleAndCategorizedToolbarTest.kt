@@ -339,6 +339,7 @@ class LayerScaleAndCategorizedToolbarTest {
         var stickersOpened = false
         var generatorsOpened = false
 
+        var lastDimmedReason: String? = null
         composeTestRule.setContent {
             MyApplicationTheme {
                 Row {
@@ -349,6 +350,7 @@ class LayerScaleAndCategorizedToolbarTest {
                         marqueeSelectMode = false,
                         isVertical = false,
                         onToolSelect = { currentTool = it },
+                        onDimmedClick = { lastDimmedReason = it.reason },
                         onOpenStickers = { stickersOpened = true },
                         onOpenVectorGenerators = { generatorsOpened = true },
                         onOpenMedia = { mediaOpened = true },
@@ -389,7 +391,7 @@ class LayerScaleAndCategorizedToolbarTest {
         composeTestRule.onNodeWithTag("tool_insert_media").performClick()
         assertTrue(mediaOpened)
 
-        // Switch selection to a Vector Shape -> Retouch category automatically hides
+        // Switch selection to a Vector Shape -> Retouch stays visible (dimmed) and explains why on tap
         selectedLayer = DesignLayer(
             id = "rect-1",
             name = "Rectangle",
@@ -400,7 +402,10 @@ class LayerScaleAndCategorizedToolbarTest {
             height = 200f
         )
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("tool_category_retouch").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("tool_category_retouch").assertIsDisplayed().performClick()
+        composeTestRule.onNodeWithTag("tool_flyout_retouch").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("tool_clone_stamp").assertIsDisplayed().performClick()
+        assertTrue("Expected plain-English hint for dimmed retouch tool", !lastDimmedReason.isNullOrBlank())
         composeTestRule.onNodeWithTag("tool_category_select").assertIsDisplayed()
         composeTestRule.onNodeWithTag("tool_category_draw").assertIsDisplayed()
         composeTestRule.onNodeWithTag("tool_category_create").assertIsDisplayed()

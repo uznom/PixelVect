@@ -112,6 +112,7 @@ object SafeFileUtils {
                 add(File(context.filesDir, "textures"))
                 add(File(context.filesDir, "imported_assets"))
                 add(File(context.filesDir, "custom_brushes"))
+                add(File(context.filesDir, "custom_patterns"))
                 add(File(context.filesDir, "retouched"))
                 add(File(context.filesDir, "merged"))
                 add(File(context.filesDir, "thumbnails"))

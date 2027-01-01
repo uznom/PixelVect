@@ -138,6 +138,10 @@ mod ndk_bitmap {
             return None;
         }
         let total = w.checked_mul(h)?;
+        // Guard against corrupt/overflowing stride metadata before any pointer arithmetic
+        let _total_stride_px = stride_px.checked_mul(h)?;
+        let _total_bytes = _total_stride_px.checked_mul(4)?;
+        let _row_bytes = w.checked_mul(4)?;
 
         let mut raw_ptr: *mut c_void = std::ptr::null_mut();
         // SAFETY: `raw_ptr` is populated by AndroidBitmap_lockPixels when it returns SUCCESS.
@@ -182,11 +186,15 @@ mod ndk_bitmap {
             }
             op_result.unwrap_or(false)
         } else {
+            let row_bytes = match w.checked_mul(4) {
+                Some(v) => v,
+                None => return false,
+            };
             let mut argb_buf = vec![0_i32; total];
             let base = raw_ptr as *mut u32;
             for y in 0..h {
                 let row_ptr = unsafe { base.add(y * stride_px) as *const u8 };
-                let row = unsafe { std::slice::from_raw_parts(row_ptr, w * 4) };
+                let row = unsafe { std::slice::from_raw_parts(row_ptr, row_bytes) };
                 rgba_le_to_argb_slice(row, &mut argb_buf[y * w..(y + 1) * w]);
             }
             let ok = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
@@ -196,7 +204,7 @@ mod ndk_bitmap {
             if ok {
                 for y in 0..h {
                     let row_ptr = unsafe { base.add(y * stride_px) as *mut u8 };
-                    let row = unsafe { std::slice::from_raw_parts_mut(row_ptr, w * 4) };
+                    let row = unsafe { std::slice::from_raw_parts_mut(row_ptr, row_bytes) };
                     argb_to_rgba_le_slice(&argb_buf[y * w..(y + 1) * w], row);
                 }
             }
@@ -215,15 +223,17 @@ mod ndk_bitmap {
         F: FnOnce(usize, usize, &[i32]) -> R,
     {
         let (w, h, stride_px, total, raw_ptr, _unlock_guard) = lock_bitmap_meta(env, bitmap)?;
+        let row_bytes = w.checked_mul(4)?;
+        let total_bytes = total.checked_mul(4)?;
         let mut argb_buf = vec![0_i32; total];
         if stride_px == w {
-            let src = unsafe { std::slice::from_raw_parts(raw_ptr as *const u8, total * 4) };
+            let src = unsafe { std::slice::from_raw_parts(raw_ptr as *const u8, total_bytes) };
             rgba_le_to_argb_slice(src, &mut argb_buf);
         } else {
             let base = raw_ptr as *const u32;
             for y in 0..h {
                 let row_ptr = unsafe { base.add(y * stride_px) as *const u8 };
-                let row = unsafe { std::slice::from_raw_parts(row_ptr, w * 4) };
+                let row = unsafe { std::slice::from_raw_parts(row_ptr, row_bytes) };
                 rgba_le_to_argb_slice(row, &mut argb_buf[y * w..(y + 1) * w]);
             }
         }
@@ -258,6 +268,10 @@ mod ndk_bitmap {
             }
             ok
         } else {
+            let row_bytes = match w.checked_mul(4) {
+                Some(v) => v,
+                None => return false,
+            };
             let mut argb_buf = vec![0_i32; total];
             let ok = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                 op(w, h, &mut argb_buf)
@@ -267,7 +281,7 @@ mod ndk_bitmap {
                 let base = raw_ptr as *mut u32;
                 for y in 0..h {
                     let row_ptr = unsafe { base.add(y * stride_px) as *mut u8 };
-                    let row = unsafe { std::slice::from_raw_parts_mut(row_ptr, w * 4) };
+                    let row = unsafe { std::slice::from_raw_parts_mut(row_ptr, row_bytes) };
                     argb_to_rgba_le_slice(&argb_buf[y * w..(y + 1) * w], row);
                 }
             }

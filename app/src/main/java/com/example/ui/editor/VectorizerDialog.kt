@@ -23,7 +23,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -200,7 +200,7 @@ fun VectorizerDialog(
                                     .padding(8.dp)
                             ) {
                                 Icon(
-                                    Icons.Default.AutoAwesome,
+                                    Icons.Rounded.AutoAwesome,
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.onPrimary,
                                     modifier = Modifier.size(18.dp)
@@ -229,7 +229,7 @@ fun VectorizerDialog(
                             onClick = onDismiss,
                             modifier = Modifier.testTag("vectorizer_close_button")
                         ) {
-                            Icon(Icons.Default.Close, contentDescription = "Close vectorizer dialog", tint = textSecondary)
+                            Icon(Icons.Rounded.Close, contentDescription = "Close vectorizer dialog", tint = textSecondary)
                         }
                     }
 
@@ -548,7 +548,7 @@ private fun PreviewPanelContent(
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                imageVector = Icons.Default.DragHandle,
+                                imageVector = Icons.Rounded.DragHandle,
                                 contentDescription = "Drag to compare original and vector",
                                 tint = MaterialTheme.colorScheme.onPrimaryContainer,
                                 modifier = Modifier.size(16.dp)
@@ -648,7 +648,7 @@ private fun PreviewPanelContent(
                         .height(48.dp)
                         .testTag("vectorizer_open_canvas_button")
                 ) {
-                    Icon(Icons.Default.Check, contentDescription = null)
+                    Icon(Icons.Rounded.Check, contentDescription = null)
                     Spacer(modifier = Modifier.width(6.dp))
                     Text("Open as Vector Canvas", fontWeight = FontWeight.Bold, fontSize = 12.sp)
                 }
@@ -701,7 +701,7 @@ private fun PreviewPanelContent(
                 .fillMaxSize()
                 .wrapContentSize(Alignment.Center)
         ) {
-            Icon(Icons.Default.Filter, contentDescription = null, tint = textSecondary, modifier = Modifier.size(48.dp))
+            Icon(Icons.Rounded.Filter, contentDescription = null, tint = textSecondary, modifier = Modifier.size(48.dp))
             Text("Loading Asset Profile...", color = textSecondary, fontSize = 12.sp)
         }
     }
@@ -799,7 +799,7 @@ private fun SettingsPanelContent(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Icon(Icons.Default.PhotoLibrary, contentDescription = null, tint = textSecondary, modifier = Modifier.size(16.dp))
+                    Icon(Icons.Rounded.PhotoLibrary, contentDescription = null, tint = textSecondary, modifier = Modifier.size(16.dp))
                     Text(
                         text = if (selectedUri != null) "Custom Image Selected (Tap to Change)" else "Choose Photo From Library...",
                         color = textPrimary,
@@ -1026,7 +1026,7 @@ private fun SettingsPanelContent(
             .height(50.dp)
             .testTag("vectorizer_generate_button")
     ) {
-        Icon(Icons.Default.FlashOn, contentDescription = null)
+        Icon(Icons.Rounded.FlashOn, contentDescription = null)
         Spacer(modifier = Modifier.width(8.dp))
         Text("Generate Vector Trace", fontWeight = FontWeight.Bold)
     }

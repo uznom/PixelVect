@@ -11,7 +11,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -62,9 +62,11 @@ internal fun InspectorCardSection(
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        color = if (expanded) colorScheme.surfaceContainer else colorScheme.surfaceContainerLow,
-        border = BorderStroke(1.dp, if (expanded) colorScheme.primary.copy(alpha = 0.38f) else colorScheme.outlineVariant),
-        shape = MaterialTheme.shapes.medium
+        color = if (expanded) colorScheme.surfaceContainerLowest else colorScheme.surfaceContainerLow,
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
+        border = BorderStroke(0.5.dp, colorScheme.outlineVariant),
+        shape = RoundedCornerShape(18.dp)
     ) {
         Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
             Row(
@@ -101,7 +103,7 @@ internal fun InspectorCardSection(
                     )
                 }
                 Icon(
-                    imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                    imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
                     contentDescription = if (expanded) "Collapse $title" else "Expand $title",
                     tint = if (expanded) colorScheme.primary else colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(18.dp)
@@ -274,7 +276,7 @@ internal fun <T> InspectorDropdown(
             border = BorderStroke(1.dp, colorScheme.outlineVariant),
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 38.dp)
+                .heightIn(min = 48.dp)
                 .testTag(testTagPrefix)
         ) {
             Row(
@@ -288,15 +290,21 @@ internal fun <T> InspectorDropdown(
                     color = colorScheme.onSurface
                 )
                 Icon(
-                    imageVector = Icons.Default.ArrowDropDown,
+                    imageVector = Icons.Rounded.ArrowDropDown,
                     contentDescription = "Expand $label",
                     tint = colorScheme.onSurfaceVariant
                 )
             }
         }
+        val menuHc = com.example.ui.theme.LocalHyperColors.current
         DropdownMenu(
             expanded = expanded,
-            onDismissRequest = { expanded = false }
+            onDismissRequest = { expanded = false },
+            containerColor = menuHc.cardSurface,
+            tonalElevation = 0.dp,
+            shadowElevation = 0.dp,
+            shape = RoundedCornerShape(20.dp),
+            border = BorderStroke(0.5.dp, menuHc.divider)
         ) {
             options.forEach { (item, itemLabel) ->
                 DropdownMenuItem(
@@ -410,7 +418,7 @@ internal fun ArtboardInspector(
                 onClick = { onIntent(EditorIntent.RequestFitArtboard) },
                 modifier = Modifier.testTag("artboard_fit_button")
             ) {
-                Icon(Icons.Default.CenterFocusStrong, contentDescription = "Fit Artboard to Screen")
+                Icon(Icons.Rounded.CenterFocusStrong, contentDescription = "Fit Artboard to Screen")
             }
         }
 
@@ -419,10 +427,10 @@ internal fun ArtboardInspector(
                 onClick = { onIntent(EditorIntent.PasteSelected) },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 44.dp)
+                    .heightIn(min = 48.dp)
                     .testTag("artboard_paste_button")
             ) {
-                Icon(Icons.Default.ContentPaste, contentDescription = null, modifier = Modifier.size(18.dp))
+                Icon(Icons.Rounded.ContentPaste, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(8.dp))
                 Text("Paste Clipboard ($clipboardCount)")
             }
@@ -481,7 +489,7 @@ internal fun ArtboardInspector(
                         contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp),
                         modifier = Modifier
                             .weight(1f)
-                            .heightIn(min = 40.dp)
+                            .heightIn(min = 48.dp)
                     ) {
                         Text(label, style = MaterialTheme.typography.labelSmall)
                     }
@@ -594,7 +602,7 @@ internal fun ArtboardInspector(
                                 .heightIn(min = 48.dp)
                                 .testTag("artboard_pick_photo_button")
                         ) {
-                            Icon(Icons.Default.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Icon(Icons.Rounded.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(if (artboardImageUri.isNullOrEmpty()) "Gallery" else "Replace")
                         }
@@ -605,7 +613,7 @@ internal fun ArtboardInspector(
                                 .heightIn(min = 48.dp)
                                 .testTag("artboard_camera_photo_button")
                         ) {
-                            Icon(Icons.Default.PhotoCamera, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Icon(Icons.Rounded.PhotoCamera, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(6.dp))
                             Text("Camera")
                         }
@@ -639,7 +647,7 @@ internal fun ArtboardInspector(
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Default.GridOn,
+                                imageVector = Icons.Rounded.GridOn,
                                 contentDescription = null,
                                 tint = colorScheme.primary,
                                 modifier = Modifier.size(20.dp)
@@ -668,10 +676,12 @@ internal fun TypefaceGalleryDialog(
     val colorScheme = MaterialTheme.colorScheme
     var trialText by remember { mutableStateOf(selectedLayer.text.ifEmpty { "PixelVect Studio" }) }
 
+    val dialogHc = com.example.ui.theme.LocalHyperColors.current
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = colorScheme.surfaceContainerHigh,
-        shape = MaterialTheme.shapes.extraLarge,
+        containerColor = dialogHc.cardSurface,
+        tonalElevation = 0.dp,
+        shape = RoundedCornerShape(24.dp),
         title = {
             Column {
                 Text(
@@ -698,7 +708,7 @@ internal fun TypefaceGalleryDialog(
                     trailingIcon = {
                         if (trialText != selectedLayer.text) {
                             IconButton(onClick = { trialText = selectedLayer.text.ifEmpty { "PixelVect Studio" } }) {
-                                Icon(Icons.Default.Refresh, contentDescription = "Reset preview text")
+                                Icon(Icons.Rounded.Refresh, contentDescription = "Reset preview text")
                             }
                         }
                     }
@@ -761,7 +771,7 @@ internal fun TypefaceGalleryDialog(
                                     )
                                     if (isSelected) {
                                         Icon(
-                                            imageVector = Icons.Default.Check,
+                                            imageVector = Icons.Rounded.Check,
                                             contentDescription = "Selected",
                                             tint = colorScheme.primary,
                                             modifier = Modifier.size(16.dp)

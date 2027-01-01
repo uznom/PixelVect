@@ -71,7 +71,7 @@ data class EditorState(
     val useHardwarePipeline: Boolean = true,
     val forceCpuFallback: Boolean = false,
     val themeMode: String = "SYSTEM", // "SYSTEM", "LIGHT", "DARK"
-    val dynamicColorEnabled: Boolean = true,
+    val dynamicColorEnabled: Boolean = false,
     val uiScale: Float = 1.0f, // 0.80f .. 1.30f scalable UI density multiplier
     val wireframeMode: Boolean = false,
     val showRulers: Boolean = false,
@@ -156,7 +156,9 @@ data class EditorState(
     val workspacePreset: StudioWorkspacePreset = StudioWorkspacePreset.VECTOR_PRO,
     // Stage 7: Offline Brand Kits & Keyframe Motion Timeline
     val brandKits: List<StudioBrandKit> = StudioBrandKit.builtInStarterKits(),
-    val motionTimeline: ArtboardMotionTimeline = ArtboardMotionTimeline()
+    val motionTimeline: ArtboardMotionTimeline = ArtboardMotionTimeline(),
+    // Offline Snapseed Saved Custom Looks (persisted locally + QR-shareable)
+    val savedCustomLooks: List<SavedCustomLook> = emptyList()
 )
 
 enum class LayerAlignment { LEFT, CENTER_H, RIGHT, TOP, MIDDLE_V, BOTTOM }
@@ -182,7 +184,7 @@ class EditorViewModel(
         // Load all persistent studio preferences
         _state.value = _state.value.copy(
             themeMode = prefs.getString("theme_mode", "SYSTEM") ?: "SYSTEM",
-            dynamicColorEnabled = prefs.getBoolean("dynamic_color", true),
+            dynamicColorEnabled = prefs.getBoolean("dynamic_color", false),
             uiScale = prefs.getFloat("ui_scale", 1.0f).coerceIn(0.80f, 1.30f),
             contrastLevel = prefs.getString("contrast_level", "default") ?: "default",
             maximizeTextContrast = prefs.getBoolean("max_text_contrast", false),
@@ -202,7 +204,8 @@ class EditorViewModel(
             gridColumns = prefs.getInt("grid_columns", 4).coerceIn(2, 16),
             gridRows = prefs.getInt("grid_rows", 4).coerceIn(2, 16),
             workspacePreset = StudioWorkspacePreset.fromStoredName(prefs.getString("workspace_preset", null)),
-            brandKits = StudioBrandKit.decodeList(prefs.getString("studio_brand_kits_json", null))
+            brandKits = StudioBrandKit.decodeList(prefs.getString("studio_brand_kits_json", null)),
+            savedCustomLooks = decodeSavedCustomLooks(prefs.getString("custom_looks_json", null))
         )
 
         // Load recent colors
@@ -914,12 +917,12 @@ class EditorViewModel(
 
         val (newW, newH) = if (updated.textSize != old.textSize) {
             val ratio = safeFontSize / old.textSize.coerceAtLeast(1f)
-            val scaledW = maxOf(measuredW, old.width * ratio).coerceIn(48f, 4096f)
-            val scaledH = maxOf(measuredH, old.height * ratio).coerceIn(36f, 4096f)
+            val scaledW = maxOf(measuredW, old.width * ratio).coerceIn(48f, 16384f)
+            val scaledH = maxOf(measuredH, old.height * ratio).coerceIn(36f, 16384f)
             scaledW to scaledH
         } else {
-            maxOf(old.width, measuredW).coerceIn(48f, 4096f) to
-                maxOf(old.height, measuredH).coerceIn(36f, 4096f)
+            maxOf(old.width, measuredW).coerceIn(48f, 16384f) to
+                maxOf(old.height, measuredH).coerceIn(36f, 16384f)
         }
 
         val cx = old.x + old.width / 2f
@@ -1289,7 +1292,7 @@ class EditorViewModel(
                             y = layer.y * scale + offsetY,
                             width = (layer.width * scale).coerceAtLeast(16f),
                             height = (layer.height * scale).coerceAtLeast(16f),
-                            textSize = (layer.textSize * scale).coerceIn(6f, 200f),
+                            textSize = (layer.textSize * scale).coerceAtLeast(1f),
                             strokeWidth = if (layer.strokeWidth > 0f) (layer.strokeWidth * scale).coerceAtLeast(0.5f) else 0f,
                             outerStrokeWidth = if (layer.outerStrokeWidth > 0f) (layer.outerStrokeWidth * scale).coerceAtLeast(0.5f) else 0f,
                             cornerRadius = layer.cornerRadius * scale,
@@ -1516,6 +1519,10 @@ class EditorViewModel(
             is EditorIntent.SetTool -> {
                 _state.value = current.copy(
                     activeTool = intent.tool,
+                    activeQuickTray = null,
+                    gizmo3DActive = false,
+                    intertwineInputMode = com.example.data.model.IntertwineInputMode.OFF,
+                    bgCutoutBrushMode = com.example.data.model.CutoutBrushMode.NONE,
                     gradientHandleEditMode = false,
                     cropEditMode = false,
                     perspectiveEditMode = false,
@@ -2247,6 +2254,43 @@ class EditorViewModel(
                     persistMotionTimeline(current.projectId, intent.timeline)
                 }
                 _state.value = current.copy(motionTimeline = intent.timeline)
+            }
+            is EditorIntent.SaveCustomLook -> {
+                val sel = current.layers.find { it.id == current.selectedIds.firstOrNull() } ?: return
+                val look = SavedCustomLook.fromLayer(
+                    id = "look-${System.currentTimeMillis()}",
+                    name = intent.name,
+                    layer = sel
+                )
+                val updated = listOf(look) + current.savedCustomLooks.filterNot { it.name.equals(look.name, ignoreCase = true) }
+                prefs.edit().putString("custom_looks_json", encodeSavedCustomLooks(updated)).apply()
+                _state.value = current.copy(savedCustomLooks = updated)
+            }
+            is EditorIntent.DeleteCustomLook -> {
+                val updated = current.savedCustomLooks.filterNot { it.id == intent.id }
+                prefs.edit().putString("custom_looks_json", encodeSavedCustomLooks(updated)).apply()
+                _state.value = current.copy(savedCustomLooks = updated)
+            }
+            is EditorIntent.ApplyCustomLook -> {
+                val sel = current.layers.find { it.id == current.selectedIds.firstOrNull() } ?: return
+                saveUndoState("Apply Look: ${intent.look.name}")
+                val updatedLayers = current.layers.map { if (it.id == sel.id) intent.look.applyTo(it) else it }
+                _state.value = current.copy(layers = updatedLayers, isSaved = false)
+                triggerAutoSave()
+            }
+            is EditorIntent.ImportCustomLookPayload -> {
+                val look = SavedCustomLook.decodeFromQrPayload(intent.payload) ?: return
+                val updated = listOf(look) + current.savedCustomLooks.filterNot { it.name.equals(look.name, ignoreCase = true) }
+                prefs.edit().putString("custom_looks_json", encodeSavedCustomLooks(updated)).apply()
+                val sel = current.layers.find { it.id == current.selectedIds.firstOrNull() }
+                if (sel != null && (sel.type == LayerType.IMAGE || sel.type == LayerType.ADJUSTMENT)) {
+                    saveUndoState("Import Look: ${look.name}")
+                    val updatedLayers = current.layers.map { if (it.id == sel.id) look.applyTo(it) else it }
+                    _state.value = current.copy(savedCustomLooks = updated, layers = updatedLayers, isSaved = false)
+                    triggerAutoSave()
+                } else {
+                    _state.value = current.copy(savedCustomLooks = updated)
+                }
             }
             is EditorIntent.SetLayersMoreToolsExpanded -> {
                 _state.value = current.copy(layersMoreToolsExpanded = intent.expanded)
@@ -3669,6 +3713,26 @@ class EditorViewModel(
                     z.lassoPoints.isEmpty() &&
                         kotlin.math.hypot(z.centerX - intent.artboardX, z.centerY - intent.artboardY) <= kotlin.math.max(z.radius, 24f)
                 }
+                val resolvedTargetOverId = intent.targetOverLayerId ?: run {
+                    val abArea = (current.artboardWidth * current.artboardHeight).coerceAtLeast(1f)
+                    val tapX = intent.artboardX
+                    val tapY = intent.artboardY
+                    current.layers
+                        .filter { other ->
+                            other.id != target.id &&
+                                other.visible &&
+                                other.groupId == target.groupId &&
+                                other.type != LayerType.ADJUSTMENT &&
+                                !(other.type == LayerType.RECTANGLE && other.width * other.height >= abArea * 0.80f)
+                        }
+                        .filter { other ->
+                            com.example.ui.canvas.EnvelopeWarpAndPerspectiveEngine
+                                .computeLayerExpandedArtboardRect(other)
+                                .contains(tapX, tapY)
+                        }
+                        .minByOrNull { other -> other.width * other.height }
+                        ?.id
+                }
                 val nextZones = if (existingIdx >= 0) {
                     target.intertwineZones.toMutableList().apply { removeAt(existingIdx) }
                 } else {
@@ -3677,7 +3741,7 @@ class EditorViewModel(
                         centerY = intent.artboardY,
                         radius = intent.radius.coerceIn(12f, 240f),
                         invertOrder = true,
-                        targetOverLayerId = intent.targetOverLayerId
+                        targetOverLayerId = resolvedTargetOverId
                     )
                 }
                 val updated = current.layers.map { layer ->
@@ -3705,13 +3769,31 @@ class EditorViewModel(
                     val d = kotlin.math.hypot(px - cx, py - cy)
                     if (d > maxR) maxR = d
                 }
+                val resolvedTargetOverId = intent.targetOverLayerId ?: run {
+                    val abArea = (current.artboardWidth * current.artboardHeight).coerceAtLeast(1f)
+                    current.layers
+                        .filter { other ->
+                            other.id != target.id &&
+                                other.visible &&
+                                other.groupId == target.groupId &&
+                                other.type != LayerType.ADJUSTMENT &&
+                                !(other.type == LayerType.RECTANGLE && other.width * other.height >= abArea * 0.80f)
+                        }
+                        .filter { other ->
+                            com.example.ui.canvas.EnvelopeWarpAndPerspectiveEngine
+                                .computeLayerExpandedArtboardRect(other)
+                                .contains(cx, cy)
+                        }
+                        .minByOrNull { other -> other.width * other.height }
+                        ?.id
+                }
                 val newZone = IntertwineWeaveZone(
                     centerX = cx,
                     centerY = cy,
                     radius = maxR.coerceIn(12f, 400f),
                     lassoPoints = intent.lassoPointsArtboard,
                     invertOrder = true,
-                    targetOverLayerId = intent.targetOverLayerId
+                    targetOverLayerId = resolvedTargetOverId
                 )
                 val updated = current.layers.map { layer ->
                     if (layer.id == target.id) {
@@ -3726,18 +3808,25 @@ class EditorViewModel(
                 val selectedVisible = visibleLayers.filter { it.id in current.selectedIds }
                 if (selectedVisible.isEmpty()) return
 
+                val abArea = (current.artboardWidth * current.artboardHeight).coerceAtLeast(1f)
                 val pair: Pair<DesignLayer, DesignLayer> = if (selectedVisible.size >= 2) {
-                    selectedVisible.first() to selectedVisible.last()
+                    val idxA = current.layers.indexOfFirst { it.id == selectedVisible.first().id }
+                    val idxB = current.layers.indexOfFirst { it.id == selectedVisible.last().id }
+                    if (idxA <= idxB) selectedVisible.first() to selectedVisible.last() else selectedVisible.last() to selectedVisible.first()
                 } else {
                     val sel = selectedVisible.first()
                     val selRect = com.example.ui.canvas.EnvelopeWarpAndPerspectiveEngine.computeLayerExpandedArtboardRect(sel)
-                    val overlappingOther = visibleLayers.lastOrNull { other ->
+                    val nonBgSiblings = visibleLayers.filter { other ->
                         other.id != sel.id &&
-                            android.graphics.RectF.intersects(
-                                selRect,
-                                com.example.ui.canvas.EnvelopeWarpAndPerspectiveEngine.computeLayerExpandedArtboardRect(other)
-                            )
-                    } ?: visibleLayers.lastOrNull { it.id != sel.id } ?: return
+                            other.groupId == sel.groupId &&
+                            !(other.type == LayerType.RECTANGLE && other.width * other.height >= abArea * 0.80f)
+                    }
+                    val overlappingOther = nonBgSiblings.lastOrNull { other ->
+                        android.graphics.RectF.intersects(
+                            selRect,
+                            com.example.ui.canvas.EnvelopeWarpAndPerspectiveEngine.computeLayerExpandedArtboardRect(other)
+                        )
+                    } ?: nonBgSiblings.lastOrNull() ?: visibleLayers.lastOrNull { it.id != sel.id && it.groupId == sel.groupId } ?: return
                     val idxSel = current.layers.indexOfFirst { it.id == sel.id }
                     val idxOther = current.layers.indexOfFirst { it.id == overlappingOther.id }
                     if (idxSel < idxOther) sel to overlappingOther else overlappingOther to sel
@@ -4150,9 +4239,16 @@ class EditorViewModel(
                 }
             }
             is EditorIntent.SetActiveCustomBrush -> {
+                val activePreset = intent.id?.let { id -> current.customBrushes.find { it.id == id } }
+                val nextDrawSettings = if (activePreset != null) {
+                    current.proDrawSettings.copy(smoothing = activePreset.strokeSmoothing.coerceIn(0f, 1f))
+                } else {
+                    current.proDrawSettings
+                }
                 _state.value = current.copy(
                     activeCustomBrushId = intent.id,
-                    activeTool = if (intent.switchToPencil && intent.id != null) ToolType.PENCIL else current.activeTool
+                    activeTool = if (intent.switchToPencil && intent.id != null) ToolType.PENCIL else current.activeTool,
+                    proDrawSettings = nextDrawSettings
                 )
             }
             is EditorIntent.ApplyCustomBrushToSelected -> {
@@ -4166,6 +4262,7 @@ class EditorViewModel(
                 _state.value = current.copy(
                     layers = updatedLayers,
                     activeCustomBrushId = intent.preset.id,
+                    proDrawSettings = current.proDrawSettings.copy(smoothing = intent.preset.strokeSmoothing.coerceIn(0f, 1f)),
                     isSaved = false,
                     canUndo = true,
                     canRedo = false
@@ -4976,6 +5073,29 @@ sealed class EditorIntent {
     data class SaveBrandKit(val kit: StudioBrandKit) : EditorIntent()
     data class DeleteBrandKit(val id: String) : EditorIntent()
     data class UpdateMotionTimeline(val timeline: ArtboardMotionTimeline) : EditorIntent()
+    // Offline Snapseed Saved Custom Looks & QR Sharing
+    data class SaveCustomLook(val name: String) : EditorIntent()
+    data class DeleteCustomLook(val id: String) : EditorIntent()
+    data class ApplyCustomLook(val look: SavedCustomLook) : EditorIntent()
+    data class ImportCustomLookPayload(val payload: String) : EditorIntent()
+}
+
+private fun encodeSavedCustomLooks(looks: List<SavedCustomLook>): String {
+    val arr = JSONArray()
+    looks.take(40).forEach { arr.put(it.toJson()) }
+    return arr.toString()
+}
+
+private fun decodeSavedCustomLooks(json: String?): List<SavedCustomLook> {
+    if (json.isNullOrBlank()) return emptyList()
+    return runCatching {
+        val arr = JSONArray(json)
+        buildList {
+            for (i in 0 until arr.length()) {
+                arr.optJSONObject(i)?.let { add(SavedCustomLook.fromJson(it)) }
+            }
+        }
+    }.getOrDefault(emptyList())
 }
 
 enum class LayerArrange { FRONT, BACK }

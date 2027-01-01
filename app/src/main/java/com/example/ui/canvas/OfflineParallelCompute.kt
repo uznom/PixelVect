@@ -50,7 +50,7 @@ object OfflineParallelCompute {
     }
 
     @JvmStatic
-    inline fun linearToSrgbFast(linear: Float): Int {
+    fun linearToSrgbFast(linear: Float): Int {
         if (linear <= 0f) return 0
         if (linear >= 1f) return 255
         return LINEAR_TO_SRGB_LUT[(linear * 4096f + 0.5f).toInt().coerceIn(0, 4096)]
@@ -193,7 +193,7 @@ object OfflineParallelCompute {
      * only when `x > 0.02f` — skips transcendental `pow()` entirely on the ~75% of dark/back-facing pixels!
      */
     @JvmStatic
-    inline fun fastSpecularPow(nDotH: Float, shininess: Float): Float {
+    fun fastSpecularPow(nDotH: Float, shininess: Float): Float {
         if (nDotH <= 0.01f) return 0f
         if (nDotH >= 0.9999f) return 1f
         // Schlick fast power approximation: x^p ≈ x / (p - p*x + x) is smooth, monotonic,

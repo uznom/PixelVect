@@ -919,7 +919,8 @@ object EnvelopeWarpAndPerspectiveEngine {
      * Computes expanded artboard bounding box for a layer (accounting for stroke, 3D depth, and rotation margin).
      */
     fun computeLayerExpandedArtboardRect(layer: DesignLayer): RectF {
-        val pad = maxOf(layer.strokeWidth, layer.outerStrokeWidth * 2f, layer.depth3D, 24f)
+        val textPad = if (layer.type == LayerType.TEXT) layer.textSize * 0.35f else 0f
+        val pad = maxOf(layer.strokeWidth, layer.outerStrokeWidth * 2f, layer.depth3D, textPad, 24f)
         val cx = layer.x + layer.width * 0.5f
         val cy = layer.y + layer.height * 0.5f
         val halfW = (layer.width * abs(layer.scaleX) * 0.5f) + pad
@@ -934,7 +935,7 @@ object EnvelopeWarpAndPerspectiveEngine {
 
     /**
      * Automatically detects overlap crossing centers between [lowerLayer] and [upperLayer] in artboard coordinates.
-     * Returns up to 2 crossing centers (e.g. left/right or top/bottom crossings of a ring/shape around text)
+     * Returns up to 2 alternating crossing centers (e.g. left/right or top/bottom crossings of a ring/shape around text)
      * so one-tap "Auto-Weave Crossing" immediately creates an over-and-under intertwine effect.
      */
     fun findAutoOverlapCenters(lowerLayer: DesignLayer, upperLayer: DesignLayer): List<Pair<Float, Float>> {
@@ -942,19 +943,28 @@ object EnvelopeWarpAndPerspectiveEngine {
         val rectB = computeLayerExpandedArtboardRect(upperLayer)
         val intersection = RectF()
         if (!intersection.setIntersect(rectA, rectB)) {
-            // Fallback to midpoint between layer centers if bounding boxes barely touch
             val midX = (rectA.centerX() + rectB.centerX()) * 0.5f
             val midY = (rectA.centerY() + rectB.centerY()) * 0.5f
             return listOf(midX to midY)
         }
         val iw = intersection.width()
         val ih = intersection.height()
-        // For wide or tall intersections (such as a ring/stroke crossing across a word or letter),
-        // place the weave zone at the primary crossing quadrant so half goes over and half goes under!
-        return if (iw >= ih * 1.35f && iw > 70f) {
-            listOf((intersection.left + iw * 0.30f) to intersection.centerY())
-        } else if (ih >= iw * 1.35f && ih > 70f) {
-            listOf(intersection.centerX() to (intersection.top + ih * 0.30f))
+        // Place alternating crossing points so one section of text/shape dives UNDER and the other rises OVER!
+        return if (iw >= ih * 1.25f && iw > 110f) {
+            listOf(
+                (intersection.left + iw * 0.24f) to intersection.centerY(),
+                (intersection.left + iw * 0.76f) to intersection.centerY()
+            )
+        } else if (ih >= iw * 1.25f && ih > 110f) {
+            listOf(
+                intersection.centerX() to (intersection.top + ih * 0.24f),
+                intersection.centerX() to (intersection.top + ih * 0.76f)
+            )
+        } else if (iw > 100f && ih > 100f) {
+            listOf(
+                (intersection.left + iw * 0.28f) to (intersection.top + ih * 0.30f),
+                (intersection.left + iw * 0.72f) to (intersection.top + ih * 0.70f)
+            )
         } else {
             listOf(intersection.centerX() to intersection.centerY())
         }

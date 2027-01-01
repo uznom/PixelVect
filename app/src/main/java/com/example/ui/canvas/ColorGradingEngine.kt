@@ -316,19 +316,56 @@ object ColorGradingEngine {
     fun applyExtraPhotoFilters(source: android.graphics.Bitmap, layer: DesignLayer): android.graphics.Bitmap {
         if (!hasExtraPhotoFilters(layer)) return source
 
+        val usesCustomNoise = layer.grainAmount > 0.5f && (
+            layer.noiseType != com.example.data.model.NoiseType.FILM_GRAIN ||
+                abs(layer.noiseScale - 1f) > 0.05f ||
+                !layer.noiseMonochrome
+            )
+        val nativeGrain = if (usesCustomNoise) 0f else layer.grainAmount
+        val hasNativeWork = layer.sharpenAmount > 0.5f ||
+            layer.motionBlurRadius > 0.5f ||
+            layer.radialBlurAmount > 0.5f ||
+            nativeGrain > 0.5f
+
         // Zero-copy native path via libjnigraphics (avoids JVM IntArray getPixels/setPixels copies)
         if (com.example.nativecore.NativePixelVectBridge.supportsZeroCopyBitmap) {
             val copy = source.copy(android.graphics.Bitmap.Config.ARGB_8888, true)
             if (copy != null) {
-                if (com.example.nativecore.NativePixelVectBridge.tryApplyExtraPhotoFiltersBitmap(
+                if (com.example.nativecore.NativePixelVectBridge.tryApplyExtraPhotoFiltersBitmapV2(
                         mutableArgb8888Bitmap = copy,
                         sharpenAmount = layer.sharpenAmount,
                         motionBlurRadius = layer.motionBlurRadius,
                         motionBlurAngle = layer.motionBlurAngle,
                         radialBlurAmount = layer.radialBlurAmount,
-                        grainAmount = layer.grainAmount
+                        grainAmount = layer.grainAmount,
+                        noiseTypeOrd = layer.noiseType.ordinal,
+                        noiseScale = layer.noiseScale,
+                        noiseMonochrome = layer.noiseMonochrome
                     )
                 ) {
+                    return copy
+                }
+                if (hasNativeWork && com.example.nativecore.NativePixelVectBridge.tryApplyExtraPhotoFiltersBitmap(
+                        mutableArgb8888Bitmap = copy,
+                        sharpenAmount = layer.sharpenAmount,
+                        motionBlurRadius = layer.motionBlurRadius,
+                        motionBlurAngle = layer.motionBlurAngle,
+                        radialBlurAmount = layer.radialBlurAmount,
+                        grainAmount = nativeGrain
+                    )
+                ) {
+                    if (usesCustomNoise) {
+                        val nw = copy.width.coerceAtLeast(1)
+                        val nh = copy.height.coerceAtLeast(1)
+                        val pxBuf = StudioMemoryPool.obtainIntArray(nw * nh)
+                        try {
+                            copy.getPixels(pxBuf, 0, nw, 0, 0, nw, nh)
+                            applyNoiseInPlace(pxBuf, nw, nh, layer.grainAmount, layer.noiseType, layer.noiseScale, layer.noiseMonochrome)
+                            copy.setPixels(pxBuf, 0, nw, 0, 0, nw, nh)
+                        } finally {
+                            StudioMemoryPool.recycleIntArray(pxBuf)
+                        }
+                    }
                     return copy
                 }
                 copy.recycle()
@@ -344,8 +381,8 @@ object ColorGradingEngine {
         try {
             source.getPixels(bufA, 0, w, 0, 0, w, h)
 
-            // Fast path: Rust SIMD/Rayon native core (when libpixelvect_core.so is bundled)
-            if (com.example.nativecore.NativePixelVectBridge.tryApplyExtraPhotoFilters(
+            // Fast path: Rust SIMD/Rayon native core V2 (all 7 noise modes in one pass)
+            if (com.example.nativecore.NativePixelVectBridge.tryApplyExtraPhotoFiltersV2(
                     pixels = bufA,
                     w = w,
                     h = h,
@@ -354,9 +391,33 @@ object ColorGradingEngine {
                     motionBlurAngle = layer.motionBlurAngle,
                     radialBlurAmount = layer.radialBlurAmount,
                     grainAmount = layer.grainAmount,
+                    noiseTypeOrd = layer.noiseType.ordinal,
+                    noiseScale = layer.noiseScale,
+                    noiseMonochrome = layer.noiseMonochrome,
                     outPixels = bufB
                 )
             ) {
+                val out = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888)
+                out.setPixels(bufB, 0, w, 0, 0, w, h)
+                return out
+            }
+
+            // Backwards-compatible fallback for older libpixelvect_core.so without V2 exports
+            if (hasNativeWork && com.example.nativecore.NativePixelVectBridge.tryApplyExtraPhotoFilters(
+                    pixels = bufA,
+                    w = w,
+                    h = h,
+                    sharpenAmount = layer.sharpenAmount,
+                    motionBlurRadius = layer.motionBlurRadius,
+                    motionBlurAngle = layer.motionBlurAngle,
+                    radialBlurAmount = layer.radialBlurAmount,
+                    grainAmount = nativeGrain,
+                    outPixels = bufB
+                )
+            ) {
+                if (usesCustomNoise) {
+                    applyNoiseInPlace(bufB, w, h, layer.grainAmount, layer.noiseType, layer.noiseScale, layer.noiseMonochrome)
+                }
                 val out = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888)
                 out.setPixels(bufB, 0, w, 0, 0, w, h)
                 return out
@@ -459,21 +520,17 @@ object ColorGradingEngine {
                 swap()
             }
 
-            // 4. Film Grain / Noise (deterministic hash so redraws never flicker)
+            // 4. Multi-Type Procedural Noise / Grain (deterministic so redraws never flicker)
             if (layer.grainAmount > 0.5f) {
-                val amp = (layer.grainAmount / 100f) * 58f
-                for (i in 0 until n) {
-                    val p = cur[i]
-                    val a = p ushr 24
-                    if (a == 0) continue
-                    var hash = i * 374761393 + 668265263
-                    hash = (hash xor (hash ushr 13)) * 1274126177
-                    val grain = (((hash xor (hash ushr 16)) and 0xFFFF) / 32768f - 1f) * amp
-                    val r = (((p ushr 16) and 0xFF) + grain).toInt().coerceIn(0, 255)
-                    val g = (((p ushr 8) and 0xFF) + grain).toInt().coerceIn(0, 255)
-                    val b = ((p and 0xFF) + grain).toInt().coerceIn(0, 255)
-                    cur[i] = (a shl 24) or (r shl 16) or (g shl 8) or b
-                }
+                applyNoiseInPlace(
+                    pixels = cur,
+                    w = w,
+                    h = h,
+                    amount = layer.grainAmount,
+                    noiseType = layer.noiseType,
+                    scale = layer.noiseScale,
+                    monochrome = layer.noiseMonochrome
+                )
             }
 
             val out = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888)
@@ -482,6 +539,127 @@ object ColorGradingEngine {
         } finally {
             StudioMemoryPool.recycleIntArray(bufA)
             StudioMemoryPool.recycleIntArray(bufB)
+        }
+    }
+
+    /**
+     * Applies one of 7 deterministic procedural noise/grain modes in place while preserving alpha.
+     */
+    fun applyNoiseInPlace(
+        pixels: IntArray,
+        w: Int,
+        h: Int,
+        amount: Float,
+        noiseType: com.example.data.model.NoiseType = com.example.data.model.NoiseType.FILM_GRAIN,
+        scale: Float = 1f,
+        monochrome: Boolean = true
+    ) {
+        if (amount <= 0.5f || w <= 0 || h <= 0 || pixels.isEmpty()) return
+        val normAmt = (amount / 100f).coerceIn(0f, 1f)
+        val amp = normAmt * 68f
+        val safeScale = scale.coerceIn(0.25f, 4f)
+        val invScale = 1f / safeScale
+        val isMono = monochrome && noiseType != com.example.data.model.NoiseType.RGB_COLOR
+
+        fun hashFloat(x: Int, y: Int, seed: Int): Float {
+            var h0 = x * 374761393 + y * 668265263 + seed * 1442695041
+            h0 = (h0 xor (h0 ushr 13)) * 1274126177
+            return (((h0 xor (h0 ushr 16)) and 0xFFFF) / 32768f) - 1f
+        }
+
+        fun valueNoise(fx: Float, fy: Float, seed: Int): Float {
+            val ix = kotlin.math.floor(fx).toInt()
+            val iy = kotlin.math.floor(fy).toInt()
+            val tx = fx - ix
+            val ty = fy - iy
+            val sx = tx * tx * (3f - 2f * tx)
+            val sy = ty * ty * (3f - 2f * ty)
+            val n00 = hashFloat(ix, iy, seed)
+            val n10 = hashFloat(ix + 1, iy, seed)
+            val n01 = hashFloat(ix, iy + 1, seed)
+            val n11 = hashFloat(ix + 1, iy + 1, seed)
+            val top = n00 + (n10 - n00) * sx
+            val bot = n01 + (n11 - n01) * sx
+            return top + (bot - top) * sy
+        }
+
+        fun sampleChannel(x: Int, y: Int, seed: Int): Float {
+            val sx = (x * invScale).toInt()
+            val sy = (y * invScale).toInt()
+            return when (noiseType) {
+                com.example.data.model.NoiseType.FILM_GRAIN -> {
+                    hashFloat(sx, sy, seed) * amp * 0.85f
+                }
+                com.example.data.model.NoiseType.GAUSSIAN -> {
+                    // Irwin-Hall 3-sample bell curve approximation for smooth sensor noise
+                    val sum = hashFloat(sx, sy, seed) +
+                        hashFloat(sx + 17, sy + 31, seed + 7) +
+                        hashFloat(sx - 29, sy + 11, seed + 13)
+                    (sum / 1.732f) * amp * 0.92f
+                }
+                com.example.data.model.NoiseType.RGB_COLOR -> {
+                    hashFloat(sx, sy, seed) * amp * 1.05f
+                }
+                com.example.data.model.NoiseType.PERLIN_ORGANIC -> {
+                    val fx = x / (8f * safeScale)
+                    val fy = y / (8f * safeScale)
+                    val oct1 = valueNoise(fx, fy, seed)
+                    val oct2 = valueNoise(fx * 2.1f, fy * 2.1f, seed + 5) * 0.5f
+                    val oct3 = valueNoise(fx * 4.2f, fy * 4.2f, seed + 19) * 0.25f
+                    (oct1 + oct2 + oct3) / 1.75f * amp * 1.15f
+                }
+                com.example.data.model.NoiseType.PAPER_FIBER -> {
+                    val hStrand = valueNoise(x / (18f * safeScale), y / (1.8f * safeScale), seed)
+                    val vStrand = valueNoise(x / (2.0f * safeScale), y / (16f * safeScale), seed + 11)
+                    val fine = hashFloat(sx, sy, seed + 23) * 0.25f
+                    (hStrand * 0.55f + vStrand * 0.45f + fine) * amp * 0.85f
+                }
+                com.example.data.model.NoiseType.SPECKLE_DUST -> {
+                    val p = (hashFloat(sx, sy, seed) + 1f) * 0.5f
+                    val thresh = (0.04f + normAmt * 0.22f).coerceIn(0.04f, 0.35f)
+                    when {
+                        p > 1f - thresh * 0.5f -> amp * 1.65f
+                        p < thresh * 0.5f -> -amp * 1.65f
+                        else -> 0f
+                    }
+                }
+                com.example.data.model.NoiseType.HALFTONE_GRAIN -> {
+                    val cell = (3f * safeScale).coerceAtLeast(1.5f)
+                    val gx = ((x % cell) / cell) - 0.5f
+                    val gy = ((y % cell) / cell) - 0.5f
+                    val dist = kotlin.math.sqrt(gx * gx + gy * gy) * 1.414f
+                    val jitter = hashFloat((x / cell).toInt(), (y / cell).toInt(), seed) * 0.22f
+                    val wave = kotlin.math.sin((x + y) * (1.2f / safeScale)) * 0.15f
+                    ((0.5f - dist) * 1.6f + jitter + wave) * amp * 0.95f
+                }
+            }
+        }
+
+        val maxIdx = (w * h).coerceAtMost(pixels.size)
+        for (i in 0 until maxIdx) {
+            val p = pixels[i]
+            val a = p ushr 24
+            if (a == 0) continue
+            val x = i % w
+            val y = i / w
+            val r0 = (p ushr 16) and 0xFF
+            val g0 = (p ushr 8) and 0xFF
+            val b0 = p and 0xFF
+            if (isMono) {
+                val n = sampleChannel(x, y, 0)
+                val r = (r0 + n).toInt().coerceIn(0, 255)
+                val g = (g0 + n).toInt().coerceIn(0, 255)
+                val b = (b0 + n).toInt().coerceIn(0, 255)
+                pixels[i] = (a shl 24) or (r shl 16) or (g shl 8) or b
+            } else {
+                val nr = sampleChannel(x, y, 1)
+                val ng = sampleChannel(x, y, 2)
+                val nb = sampleChannel(x, y, 3)
+                val r = (r0 + nr).toInt().coerceIn(0, 255)
+                val g = (g0 + ng).toInt().coerceIn(0, 255)
+                val b = (b0 + nb).toInt().coerceIn(0, 255)
+                pixels[i] = (a shl 24) or (r shl 16) or (g shl 8) or b
+            }
         }
     }
 
@@ -497,8 +675,9 @@ object ColorGradingEngine {
         val hasExposure = abs(layer.adjExposure) > 0.02f || abs(layer.filterBrightness) > 0.5f || abs(layer.filterContrast - 1f) > 0.02f
         val hasCreative = layer.creativeFilterType != com.example.data.model.CreativeFilterType.NONE
         val hasHueSat = abs(layer.filterHue) > 0.5f || abs(layer.filterSaturation - 1f) > 0.02f
+        val hasNoise = layer.grainAmount > 0.5f
 
-        if (!hasGrading && !hasLevels && !hasExposure && !hasCreative && !hasHueSat) return ""
+        if (!hasGrading && !hasLevels && !hasExposure && !hasCreative && !hasHueSat && !hasNoise) return ""
 
         // 1. Hue & Saturation via feColorMatrix
         if (abs(layer.filterHue) > 0.5f) {
@@ -572,6 +751,35 @@ object ColorGradingEngine {
             sb.append("        <feFuncG type=\"table\" tableValues=\"$gVals\" />\n")
             sb.append("        <feFuncB type=\"table\" tableValues=\"$bVals\" />\n")
             sb.append("      </feComponentTransfer>\n")
+        }
+        // 3. Procedural Noise / Grain via SVG feTurbulence
+        if (hasNoise) {
+            val baseFreq = when (layer.noiseType) {
+                com.example.data.model.NoiseType.PERLIN_ORGANIC -> (0.06f / layer.noiseScale.coerceIn(0.25f, 4f))
+                com.example.data.model.NoiseType.PAPER_FIBER -> (0.28f / layer.noiseScale.coerceIn(0.25f, 4f))
+                else -> (0.72f / layer.noiseScale.coerceIn(0.25f, 4f))
+            }.coerceIn(0.01f, 2.0f)
+            val freqStr = if (layer.noiseType == com.example.data.model.NoiseType.PAPER_FIBER) {
+                String.format(java.util.Locale.US, "%.3f %.3f", baseFreq * 0.25f, baseFreq * 1.8f)
+            } else {
+                String.format(java.util.Locale.US, "%.3f", baseFreq)
+            }
+            val tType = if (layer.noiseType == com.example.data.model.NoiseType.PERLIN_ORGANIC) "fractalNoise" else "turbulence"
+            val oct = when (layer.noiseType) {
+                com.example.data.model.NoiseType.PERLIN_ORGANIC -> 3
+                com.example.data.model.NoiseType.PAPER_FIBER -> 2
+                else -> 1
+            }
+            val op = ((layer.grainAmount / 100f) * 0.42f).coerceIn(0.02f, 0.55f)
+            sb.append("      <feTurbulence type=\"$tType\" baseFrequency=\"$freqStr\" numOctaves=\"$oct\" result=\"noiseTex\" />\n")
+            if (layer.noiseMonochrome && layer.noiseType != com.example.data.model.NoiseType.RGB_COLOR) {
+                sb.append("      <feColorMatrix in=\"noiseTex\" type=\"saturate\" values=\"0\" result=\"noiseMono\" />\n")
+            } else {
+                sb.append("      <feOffset in=\"noiseTex\" dx=\"0\" dy=\"0\" result=\"noiseMono\" />\n")
+            }
+            sb.append(String.format(java.util.Locale.US, "      <feColorMatrix in=\"noiseMono\" type=\"matrix\" values=\"1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 %.3f 0\" result=\"noiseAlpha\" />\n", op))
+            sb.append("      <feComposite in=\"noiseAlpha\" in2=\"SourceAlpha\" operator=\"in\" result=\"noiseClipped\" />\n")
+            sb.append("      <feBlend in=\"SourceGraphic\" in2=\"noiseClipped\" mode=\"overlay\" />\n")
         }
         return sb.toString()
     }

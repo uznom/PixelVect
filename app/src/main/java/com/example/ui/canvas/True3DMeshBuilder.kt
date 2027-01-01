@@ -420,7 +420,9 @@ object True3DMeshBuilder {
         halfW: Float,
         halfH: Float,
         inflateThickness: Float,
-        stepPx: Int = 2
+        stepPx: Int = 2,
+        inflateBothSides: Boolean = true,
+        inflateVolume: Float = 1.0f
     ): Mesh3D {
         val acc = MeshAccumulator()
         val w = field.bmpW
@@ -432,10 +434,13 @@ object True3DMeshBuilder {
         val halfT = (inflateThickness * 0.5f).coerceAtLeast(6f)
         val invW = if (w > 1) 1f / (w - 1).toFloat() else 1f
         val invH = if (h > 1) 1f / (h - 1).toFloat() else 1f
+        val puffVol = inflateVolume.coerceIn(0.15f, 2.5f)
+        val shoulderPower = (1.9f + (puffVol - 0.6f).coerceIn(0f, 1.4f) * 0.75f).coerceIn(1.75f, 2.95f)
 
         val frontIdx = IntArray(cellCount) { -1 }
         val backIdx = IntArray(cellCount) { -1 }
         val insideCell = BooleanArray(cellCount)
+        val normDist = FloatArray(cellCount)
         val heightAt = FloatArray(cellCount)
         val exactNormHeight = field.exactNormHeight
 
@@ -450,55 +455,100 @@ object True3DMeshBuilder {
         }
 
         if (exactNormHeight != null && exactNormHeight.size == w * h) {
-            // Use exact Euclidean Meijster SDF heightfield directly (zero chamfer diamond ridges!)
+            // Use exact Euclidean Meijster SDF heightfield directly and remap through pneumatic balloon curve
             for (ry in 0 until rows) {
                 val py = min(ry * step, h - 1)
                 for (rx in 0 until cols) {
                     val ci = ry * cols + rx
                     if (!insideCell[ci]) continue
                     val px = min(rx * step, w - 1)
-                    heightAt[ci] = exactNormHeight[py * w + px].coerceIn(0f, 1f) * halfT
+                    val baseDome = exactNormHeight[py * w + px].coerceIn(0f, 1f)
+                    // Recover normalized distance u from circular dome: dome = sqrt(1 - (1 - u)^2)
+                    val rim = sqrt((1f - baseDome * baseDome).coerceAtLeast(0f))
+                    val u = (1f - rim).coerceIn(0f, 1f)
+                    normDist[ci] = u
+                    val plumpDome = sqrt((1f - rim.toDouble().pow(shoulderPower.toDouble()).toFloat()).coerceIn(0f, 1f))
+                    heightAt[ci] = plumpDome * halfT
                 }
             }
         } else {
-            // Smooth 2-pass chamfer distance transform fallback
-            val distGrid = FloatArray(cellCount) { if (insideCell[it]) 1e4f else 0f }
-            for (ry in 0 until rows) {
-                for (rx in 0 until cols) {
+            // Exact 2-pass Meijster Euclidean Distance Transform (zero octagonal/diamond ridges!)
+            val inf = (cols + rows) * (cols + rows)
+            val g = IntArray(cellCount)
+            for (rx in 0 until cols) {
+                var d = if (!insideCell[rx]) 0 else inf
+                g[rx] = d
+                for (ry in 1 until rows) {
                     val ci = ry * cols + rx
-                    if (!insideCell[ci]) continue
-                    var d = distGrid[ci]
-                    if (rx > 0) d = min(d, distGrid[ci - 1] + 1f)
-                    if (ry > 0) d = min(d, distGrid[ci - cols] + 1f)
-                    if (rx > 0 && ry > 0) d = min(d, distGrid[ci - cols - 1] + 1.4142135f)
-                    if (rx + 1 < cols && ry > 0) d = min(d, distGrid[ci - cols + 1] + 1.4142135f)
-                    distGrid[ci] = d
+                    d = if (!insideCell[ci]) 0 else min(inf, g[(ry - 1) * cols + rx] + 1)
+                    g[ci] = d
+                }
+                for (ry in rows - 2 downTo 0) {
+                    val ci = ry * cols + rx
+                    val below = g[(ry + 1) * cols + rx] + 1
+                    if (below < g[ci]) g[ci] = below
                 }
             }
+            val distGrid = FloatArray(cellCount)
+            val sArr = IntArray(cols)
+            val tArr = IntArray(cols)
             var maxDist = 1f
-            for (ry in rows - 1 downTo 0) {
-                for (rx in cols - 1 downTo 0) {
-                    val ci = ry * cols + rx
-                    if (!insideCell[ci]) continue
-                    var d = distGrid[ci]
-                    if (rx + 1 < cols) d = min(d, distGrid[ci + 1] + 1f)
-                    if (ry + 1 < rows) d = min(d, distGrid[ci + cols] + 1f)
-                    if (rx + 1 < cols && ry + 1 < rows) d = min(d, distGrid[ci + cols + 1] + 1.4142135f)
-                    if (rx > 0 && ry + 1 < rows) d = min(d, distGrid[ci + cols - 1] + 1.4142135f)
-                    distGrid[ci] = d
-                    if (d > maxDist) maxDist = d
+            for (ry in 0 until rows) {
+                val rowOff = ry * cols
+                var q = 0
+                sArr[0] = 0
+                tArr[0] = 0
+                for (u in 1 until cols) {
+                    val gu = g[rowOff + u].toLong()
+                    val guSq = gu * gu
+                    while (q >= 0) {
+                        val sq = sArr[q].toLong()
+                        val tq = tArr[q].toLong()
+                        val gsq = g[rowOff + sArr[q]].toLong()
+                        val lhs = (tq - sq) * (tq - sq) + gsq * gsq
+                        val rhs = (tq - u) * (tq - u) + guSq
+                        if (lhs > rhs) q-- else break
+                    }
+                    if (q < 0) {
+                        q = 0
+                        sArr[0] = u
+                        tArr[0] = 0
+                    } else {
+                        val sq = sArr[q].toLong()
+                        val gsq = g[rowOff + sArr[q]].toLong()
+                        val num = u.toLong() * u - sq * sq + guSq - gsq * gsq
+                        val den = 2L * (u.toLong() - sq)
+                        val sep = if (den > 0L) (num / den).toInt() + 1 else cols
+                        if (sep < cols) {
+                            q++
+                            sArr[q] = u
+                            tArr[q] = max(0, sep)
+                        }
+                    }
+                }
+                for (u in cols - 1 downTo 0) {
+                    while (q > 0 && u < tArr[q]) q--
+                    val sq = sArr[q]
+                    val dx = (u - sq).toFloat()
+                    val dy = g[rowOff + sq].toFloat()
+                    val dVal = sqrt(dx * dx + dy * dy)
+                    distGrid[rowOff + u] = dVal
+                    if (dVal > maxDist) maxDist = dVal
                 }
             }
+            val invMax = 1f / maxDist.coerceAtLeast(1f)
             for (ci in 0 until cellCount) {
                 if (!insideCell[ci]) continue
-                val t = (distGrid[ci] / maxDist).coerceIn(0f, 1f)
-                val rim = 1f - t
-                heightAt[ci] = sqrt((1f - rim * rim).coerceAtLeast(0f)) * halfT
+                val u = (distGrid[ci] * invMax).coerceIn(0f, 1f)
+                normDist[ci] = u
+                val rim = 1f - u
+                val plumpDome = sqrt((1f - rim.toDouble().pow(shoulderPower.toDouble()).toFloat()).coerceIn(0f, 1f))
+                heightAt[ci] = plumpDome * halfT
             }
         }
 
-        // Apply 2 passes of separable Gaussian-like [1,2,1]/4 smoothing over interior heights
-        // so discrete finite-difference normals never form diamond/"fish-scale" ridges.
+        // Apply 2 passes of masked interior-only [1,2,1]/4 smoothing so thin text stems
+        // stay plump and rounded instead of shrinking toward zero at outside edges.
         val scratch = FloatArray(cellCount)
         repeat(2) {
             for (ry in 0 until rows) {
@@ -509,10 +559,11 @@ object True3DMeshBuilder {
                         scratch[ci] = 0f
                         continue
                     }
-                    val c = heightAt[ci]
-                    val l = if (rx > 0) heightAt[ci - 1] else 0f
-                    val r = if (rx + 1 < cols) heightAt[ci + 1] else 0f
-                    scratch[ci] = (l + c * 2f + r) * 0.25f
+                    var sum = heightAt[ci] * 2f
+                    var wt = 2f
+                    if (rx > 0 && insideCell[ci - 1]) { sum += heightAt[ci - 1]; wt += 1f }
+                    if (rx + 1 < cols && insideCell[ci + 1]) { sum += heightAt[ci + 1]; wt += 1f }
+                    scratch[ci] = sum / wt
                 }
             }
             for (ry in 0 until rows) {
@@ -523,16 +574,17 @@ object True3DMeshBuilder {
                         heightAt[ci] = 0f
                         continue
                     }
-                    val c = scratch[ci]
-                    val u = if (ry > 0) scratch[ci - cols] else 0f
-                    val d = if (ry + 1 < rows) scratch[ci + cols] else 0f
-                    heightAt[ci] = (u + c * 2f + d) * 0.25f
+                    var sum = scratch[ci] * 2f
+                    var wt = 2f
+                    if (ry > 0 && insideCell[ci - cols]) { sum += scratch[ci - cols]; wt += 1f }
+                    if (ry + 1 < rows && insideCell[ci + cols]) { sum += scratch[ci + cols]; wt += 1f }
+                    heightAt[ci] = sum / wt
                 }
             }
         }
 
-        // Precompute smoothed vertex normals and sub-pixel silhouette positions so boundary edges
-        // follow smooth contours instead of blocky staircase teeth.
+        // Precompute rounded vertex normals and sub-pixel silhouette positions so boundary edges
+        // follow smooth contours and wrap specular highlights like a genuine inflatable balloon.
         val vX = FloatArray(cellCount)
         val vY = FloatArray(cellCount)
         val vNx = FloatArray(cellCount)
@@ -556,7 +608,6 @@ object True3DMeshBuilder {
                 val rtOut = rx + 1 >= cols || !insideCell[ci + 1]
                 isBoundary[ci] = upOut || dnOut || ltOut || rtOut
 
-                // Subtle sub-pixel boundary relaxation toward the exact smooth curve from mask alpha
                 var xPos = xBase
                 var yPos = yBase
                 if (isBoundary[ci]) {
@@ -570,16 +621,32 @@ object True3DMeshBuilder {
                 vX[ci] = xPos
                 vY[ci] = yPos
 
-                val hL = if (rx > 0) heightAt[ci - 1] else 0f
-                val hR = if (rx + 1 < cols) heightAt[ci + 1] else 0f
-                val hU = if (ry > 0) heightAt[ci - cols] else 0f
-                val hD = if (ry + 1 < rows) heightAt[ci + cols] else 0f
-                val nx = -(hR - hL) / (2f * cellStepWorldX)
-                val ny = -(hD - hU) / (2f * cellStepWorldY)
-                val nLen = sqrt(nx * nx * 1.69f + ny * ny * 1.69f + 1f).coerceAtLeast(1e-5f)
-                vNx[ci] = (nx * 1.3f) / nLen
-                vNy[ci] = (ny * 1.3f) / nLen
-                vNz[ci] = 1f / nLen
+                // Compute smooth balloon gradient using both height difference and distance field slope
+                val hL = if (rx > 0 && insideCell[ci - 1]) heightAt[ci - 1] else 0f
+                val hR = if (rx + 1 < cols && insideCell[ci + 1]) heightAt[ci + 1] else 0f
+                val hU = if (ry > 0 && insideCell[ci - cols]) heightAt[ci - cols] else 0f
+                val hD = if (ry + 1 < rows && insideCell[ci + cols]) heightAt[ci + cols] else 0f
+                val slopeBoost = (1.55f + puffVol * 0.65f).coerceIn(1.5f, 3.2f)
+                var gx = -(hR - hL) / (2f * cellStepWorldX) * slopeBoost
+                var gy = -(hD - hU) / (2f * cellStepWorldY) * slopeBoost
+
+                // Near the balloon seam, tilt the normal sharply outward for a true glossy puffy rim!
+                val u = normDist[ci]
+                val rimWeight = (1f - u * 2.1f).coerceIn(0f, 1f)
+                if (rimWeight > 0.01f) {
+                    val gLen = sqrt(gx * gx + gy * gy)
+                    if (gLen > 1e-4f) {
+                        val push = rimWeight * rimWeight * 1.4f
+                        gx += (gx / gLen) * push
+                        gy += (gy / gLen) * push
+                    }
+                }
+
+                val nzRaw = (1f - rimWeight * 0.72f).coerceAtLeast(0.18f)
+                val nLen = sqrt(gx * gx + gy * gy + nzRaw * nzRaw).coerceAtLeast(1e-5f)
+                vNx[ci] = gx / nLen
+                vNy[ci] = gy / nLen
+                vNz[ci] = nzRaw / nLen
             }
         }
 
@@ -607,7 +674,7 @@ object True3DMeshBuilder {
             }
         }
 
-        // Emit front (+Z) and back (-Z) vertices with smooth averaged normals
+        // Emit front (+Z) and back (-Z or flat taut back when inflateBothSides == false)
         for (ry in 0 until rows) {
             val py = min(ry * step, h - 1)
             for (rx in 0 until cols) {
@@ -620,7 +687,11 @@ object True3DMeshBuilder {
                 val hVal = if (isBoundary[ci]) 0f else heightAt[ci]
                 val nx = vNx[ci]; val ny = vNy[ci]; val nz = vNz[ci]
                 frontIdx[ci] = acc.addVertex(smoothX[ci], smoothY[ci], hVal, nx, ny, nz, cr, cg, cb)
-                backIdx[ci] = acc.addVertex(smoothX[ci], smoothY[ci], -hVal, nx, ny, -nz, cr, cg, cb)
+                if (inflateBothSides) {
+                    backIdx[ci] = acc.addVertex(smoothX[ci], smoothY[ci], -hVal, nx, ny, -nz, cr, cg, cb)
+                } else {
+                    backIdx[ci] = acc.addVertex(smoothX[ci], smoothY[ci], 0f, 0f, 0f, -1f, cr * 0.85f, cg * 0.85f, cb * 0.85f)
+                }
             }
         }
 

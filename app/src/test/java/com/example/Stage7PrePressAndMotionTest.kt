@@ -330,6 +330,7 @@ class Stage7PrePressAndMotionTest {
 
         composeRule.onNodeWithTag("export_format_psd").performScrollTo().performClick()
         composeRule.onNodeWithTag("export_format_pdf").performScrollTo().performClick()
+        composeRule.onNodeWithTag("export_advanced_options_toggle").performScrollTo().performClick()
         composeRule.onNodeWithTag("export_tac_check_switch").performScrollTo().performClick()
         composeRule.waitUntil(timeoutMillis = 5_000L) {
             composeRule.onAllNodesWithTag("export_preflight_report_card")

@@ -1,0 +1,7 @@
+Initial v1.0.0 release of PixelVect Studio:
+- 26 vector illustration, path editing, and photo-retouching tools
+- True 3D engine (Extrude, SDF Balloon Inflate, Lathe Revolve, PBR materials)
+- Custom Brush Studio and 4-mode Seamless Pattern Maker
+- Multi-artboards, keyframe animation, and 17 bundled fonts plus .TTF/.OTF import
+- Native Rust (pixelvect_core) acceleration for 3D, filters, vectorizer, and codecs
+- Export to PNG, JPG, WEBP, GIF, SVG, PSD, PDF (crop/bleed), and .pvect v3

@@ -19,7 +19,7 @@ import com.example.ui.canvas.PuppetWarpAndMockupStudioEngine
 import com.example.ui.canvas.StudioMemoryPool
 import com.example.ui.editor.EditorState
 import com.example.ui.editor.ExportDialog
-import com.example.ui.editor.SettingsDialog
+import com.example.ui.hyperos.HyperOSSettingsScreen
 import com.example.ui.editor.TiledExportEngine
 import com.example.ui.theme.MyApplicationTheme
 import org.junit.Assert.assertEquals
@@ -192,15 +192,18 @@ class Phase2EngineDiagnosticsAndTiledExportTest {
 
         composeRule.setContent {
             MyApplicationTheme {
-                SettingsDialog(
-                    state = EditorState(),
-                    onDismiss = {},
+                HyperOSSettingsScreen(
+                    onBack = {},
+                    darkTheme = false,
+                    editorState = EditorState(),
                     onIntent = {},
                     onImportFontsClick = {}
                 )
             }
         }
 
+        composeRule.onNodeWithTag("hyper_nav_tab_engine").performClick()
+        composeRule.waitForIdle()
         composeRule.onNodeWithTag("engine_diagnostics_card").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("settings_trim_memory_button").performScrollTo().performClick()
         composeRule.onNodeWithTag("settings_trim_memory_notice").performScrollTo().assertIsDisplayed()
@@ -222,8 +225,9 @@ class Phase2EngineDiagnosticsAndTiledExportTest {
             }
         }
 
+        composeRule.onNodeWithTag("export_advanced_options_toggle").performScrollTo().performClick()
         composeRule.onNodeWithTag("export_tiled_png_switch").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithTag("export_dpi_300").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("export_dpi_300_dpi").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("export_cmyk_softproof_switch").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("export_cmyk_softproof_switch").performClick()
     }

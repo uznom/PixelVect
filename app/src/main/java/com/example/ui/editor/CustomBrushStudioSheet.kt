@@ -19,18 +19,18 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Brush
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.Draw
-import androidx.compose.material.icons.filled.Image
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Save
-import androidx.compose.material.icons.filled.Upload
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Brush
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Draw
+import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Save
+import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -180,12 +180,7 @@ fun CustomBrushStudioSheet(
         val w = previewBoxSize.width.coerceIn(240, 800)
         val h = previewBoxSize.height.coerceIn(110, 260)
         val customPath = if (testPoints.size >= 2) {
-            AndroidPath().apply {
-                moveTo(testPoints.first().first, testPoints.first().second)
-                for (i in 1 until testPoints.size) {
-                    lineTo(testPoints[i].first, testPoints[i].second)
-                }
-            }
+            CustomBrushAndPatternEngine.buildSmoothQuadraticPath(testPoints)
         } else null
 
         val rendered = withContext(Dispatchers.Default) {
@@ -194,7 +189,8 @@ fun CustomBrushStudioSheet(
                 widthPx = w,
                 heightPx = h,
                 strokeColor = previewStrokeColor,
-                customTestPath = customPath
+                customTestPath = customPath,
+                customTestPoints = testPoints.takeIf { it.size >= 2 }
             )
         }
         val old = previewBitmap
@@ -229,8 +225,8 @@ fun CustomBrushStudioSheet(
                 .testTag("custom_brush_studio_sheet"),
             shape = MaterialTheme.shapes.extraLarge,
             color = colorScheme.surfaceContainerHigh,
-            border = BorderStroke(1.dp, colorScheme.outlineVariant),
-            tonalElevation = 6.dp
+            border = BorderStroke(0.5.dp, colorScheme.outlineVariant),
+            tonalElevation = 0.dp
         ) {
             Column(
                 modifier = Modifier
@@ -244,7 +240,7 @@ fun CustomBrushStudioSheet(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
-                        imageVector = Icons.Default.Brush,
+                        imageVector = Icons.Rounded.Brush,
                         contentDescription = null,
                         tint = colorScheme.primary,
                         modifier = Modifier.size(22.dp)
@@ -267,7 +263,7 @@ fun CustomBrushStudioSheet(
                         onClick = onDismiss,
                         modifier = Modifier.testTag("brush_studio_close_button")
                     ) {
-                        Icon(Icons.Default.Close, contentDescription = "Close Brush Studio")
+                        Icon(Icons.Rounded.Close, contentDescription = "Close Brush Studio")
                     }
                 }
 
@@ -324,13 +320,12 @@ fun CustomBrushStudioSheet(
                                 onClick = { testPoints = emptyList() },
                                 modifier = Modifier
                                     .align(Alignment.TopEnd)
-                                    .size(36.dp)
                                     .testTag("brush_preview_reset_button")
                             ) {
                                 Icon(
-                                    imageVector = Icons.Default.Refresh,
+                                    imageVector = Icons.Rounded.Refresh,
                                     contentDescription = "Reset preview curve",
-                                    modifier = Modifier.size(16.dp)
+                                    modifier = Modifier.size(18.dp)
                                 )
                             }
                         }
@@ -365,7 +360,7 @@ fun CustomBrushStudioSheet(
                             },
                             modifier = Modifier.testTag("brush_new_draft_button")
                         ) {
-                            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(4.dp))
                             Text("New")
                         }
@@ -418,7 +413,7 @@ fun CustomBrushStudioSheet(
                                     }
                                     if (preset.id !in builtInIds) {
                                         Icon(
-                                            imageVector = Icons.Default.DeleteOutline,
+                                            imageVector = Icons.Rounded.DeleteOutline,
                                             contentDescription = "Delete ${preset.name}",
                                             tint = colorScheme.error,
                                             modifier = Modifier
@@ -464,7 +459,7 @@ fun CustomBrushStudioSheet(
                                 draft = draft.copy(tipType = CustomBrushTipType.BUILT_IN_MOTIF, motif = nextMotif)
                             },
                             label = { Text("Vector Motif") },
-                            leadingIcon = { Icon(Icons.Default.Brush, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                            leadingIcon = { Icon(Icons.Rounded.Brush, contentDescription = null, modifier = Modifier.size(16.dp)) },
                             modifier = Modifier
                                 .weight(1f)
                                 .heightIn(min = 48.dp)
@@ -481,7 +476,7 @@ fun CustomBrushStudioSheet(
                                 )
                             },
                             label = { Text("PNG Stamp") },
-                            leadingIcon = { Icon(Icons.Default.Image, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                            leadingIcon = { Icon(Icons.Rounded.Image, contentDescription = null, modifier = Modifier.size(16.dp)) },
                             modifier = Modifier
                                 .weight(1f)
                                 .heightIn(min = 48.dp)
@@ -524,7 +519,7 @@ fun CustomBrushStudioSheet(
                                             )
                                         } else {
                                             Icon(
-                                                imageVector = Icons.Default.Image,
+                                                imageVector = Icons.Rounded.Image,
                                                 contentDescription = null,
                                                 tint = colorScheme.onSurfaceVariant
                                             )
@@ -542,7 +537,7 @@ fun CustomBrushStudioSheet(
                                             .heightIn(min = 48.dp)
                                             .testTag("brush_import_png_button")
                                     ) {
-                                        Icon(Icons.Default.Image, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Icon(Icons.Rounded.Image, contentDescription = null, modifier = Modifier.size(18.dp))
                                         Spacer(modifier = Modifier.width(8.dp))
                                         Text(
                                             text = if (draft.stampImagePath == null) "Import PNG Stamp" else "Replace PNG Stamp",
@@ -627,6 +622,53 @@ fun CustomBrushStudioSheet(
                                     .heightIn(min = 44.dp)
                                     .testTag("brush_mode_${mode.name.lowercase()}")
                             )
+                        }
+                    }
+
+                    // Stroke Smoothing / Stabilizer (Live & Preview)
+                    Surface(
+                        color = colorScheme.surfaceContainerLow,
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(1.dp, colorScheme.outlineVariant),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            BrushSliderRow(
+                                label = "Smooth Brush Stroke (Stabilizer)",
+                                valueText = if (draft.strokeSmoothing <= 0.02f) "Off" else "${(draft.strokeSmoothing * 100).roundToInt()}%",
+                                value = draft.strokeSmoothing,
+                                range = 0f..1f,
+                                onValueChange = { draft = draft.copy(strokeSmoothing = it) },
+                                testTag = "brush_slider_smoothing"
+                            )
+                            FlowRow(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                listOf(
+                                    0f to "Off",
+                                    0.35f to "Light",
+                                    0.65f to "Smooth",
+                                    0.92f to "Ultra"
+                                ).forEach { (level, label) ->
+                                    val selected = kotlin.math.abs(draft.strokeSmoothing - level) < 0.06f
+                                    FilterChip(
+                                        selected = selected,
+                                        onClick = {
+                                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            draft = draft.copy(strokeSmoothing = level)
+                                        },
+                                        label = { Text(label, maxLines = 1) },
+                                        modifier = Modifier
+                                            .heightIn(min = 48.dp)
+                                            .testTag("brush_smooth_preset_${label.lowercase()}")
+                                    )
+                                }
+                            }
                         }
                     }
 
@@ -767,7 +809,7 @@ fun CustomBrushStudioSheet(
                                 .testTag("brush_duplicate_preset_button"),
                             contentPadding = PaddingValues(horizontal = 6.dp)
                         ) {
-                            Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(15.dp))
+                            Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(15.dp))
                             Spacer(modifier = Modifier.width(4.dp))
                             Text("Duplicate", style = MaterialTheme.typography.labelSmall, maxLines = 1)
                         }
@@ -782,7 +824,7 @@ fun CustomBrushStudioSheet(
                                 .testTag("brush_export_pack_button"),
                             contentPadding = PaddingValues(horizontal = 6.dp)
                         ) {
-                            Icon(Icons.Default.Upload, contentDescription = null, modifier = Modifier.size(15.dp))
+                            Icon(Icons.Rounded.Upload, contentDescription = null, modifier = Modifier.size(15.dp))
                             Spacer(modifier = Modifier.width(4.dp))
                             Text("Export Pack", style = MaterialTheme.typography.labelSmall, maxLines = 1)
                         }
@@ -796,7 +838,7 @@ fun CustomBrushStudioSheet(
                                 .testTag("brush_import_pack_button"),
                             contentPadding = PaddingValues(horizontal = 6.dp)
                         ) {
-                            Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(15.dp))
+                            Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(15.dp))
                             Spacer(modifier = Modifier.width(4.dp))
                             Text("Import", style = MaterialTheme.typography.labelSmall, maxLines = 1)
                         }
@@ -826,7 +868,7 @@ fun CustomBrushStudioSheet(
                             .testTag("brush_save_preset_button"),
                         contentPadding = PaddingValues(horizontal = 8.dp)
                     ) {
-                        Icon(Icons.Default.Save, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Icon(Icons.Rounded.Save, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
                         Text("Save", maxLines = 1)
                     }
@@ -845,7 +887,7 @@ fun CustomBrushStudioSheet(
                                 .testTag("brush_apply_layer_button"),
                             contentPadding = PaddingValues(horizontal = 8.dp)
                         ) {
-                            Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(6.dp))
                             Text("Apply", maxLines = 1)
                         }
@@ -865,7 +907,7 @@ fun CustomBrushStudioSheet(
                             .testTag("brush_draw_active_button"),
                         contentPadding = PaddingValues(horizontal = 10.dp)
                     ) {
-                        Icon(Icons.Default.Draw, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Icon(Icons.Rounded.Draw, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
                         Text("Draw", fontWeight = FontWeight.Bold, maxLines = 1)
                     }

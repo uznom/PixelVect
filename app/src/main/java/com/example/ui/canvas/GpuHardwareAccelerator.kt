@@ -289,7 +289,14 @@ object GpuHardwareAccelerator {
             chain(buildAgslRadialBlurEffect(layer.radialBlurAmount, cx, cy))
         }
         if (layer.grainAmount > 0.5f) {
-            chain(buildAgslFilmGrainEffect(layer.grainAmount))
+            chain(
+                buildAgslFilmGrainEffect(
+                    grainAmount = layer.grainAmount,
+                    noiseType = layer.noiseType,
+                    noiseScale = layer.noiseScale,
+                    monochrome = layer.noiseMonochrome
+                )
+            )
         }
 
         return effect
@@ -342,11 +349,20 @@ object GpuHardwareAccelerator {
         }.getOrNull()
     }
 
-    internal fun buildAgslFilmGrainEffect(grainAmount: Float): RenderEffect? {
+    internal fun buildAgslFilmGrainEffect(
+        grainAmount: Float,
+        noiseType: com.example.data.model.NoiseType = com.example.data.model.NoiseType.FILM_GRAIN,
+        noiseScale: Float = 1f,
+        monochrome: Boolean = true
+    ): RenderEffect? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return null
         return runCatching {
             val shader = RuntimeShader(AGSL_FILM_GRAIN)
-            shader.setFloatUniform("amp", ((grainAmount.coerceIn(0f, 100f) / 100f) * 58f) / 255f)
+            shader.setFloatUniform("amp", ((grainAmount.coerceIn(0f, 100f) / 100f) * 68f) / 255f)
+            shader.setFloatUniform("normAmt", (grainAmount.coerceIn(0f, 100f) / 100f))
+            shader.setFloatUniform("noiseMode", noiseType.ordinal.toFloat())
+            shader.setFloatUniform("scale", noiseScale.coerceIn(0.25f, 4f))
+            shader.setFloatUniform("mono", if (monochrome && noiseType != com.example.data.model.NoiseType.RGB_COLOR) 1f else 0f)
             RenderEffect.createRuntimeShaderEffect(shader, "content")
         }.getOrNull()
     }
@@ -373,6 +389,10 @@ object GpuHardwareAccelerator {
                     val rad = Math.toRadians(layer.filterAngle.toDouble())
                     shader.setFloatUniform("cosA", cos(rad).toFloat())
                     shader.setFloatUniform("sinA", sin(rad).toFloat())
+                    val dc = layer.duotoneShadowColor
+                    val pc = layer.duotoneHighlightColor
+                    shader.setFloatUniform("dotRgb", Color.red(dc) / 255f, Color.green(dc) / 255f, Color.blue(dc) / 255f)
+                    shader.setFloatUniform("paperRgb", Color.red(pc) / 255f, Color.green(pc) / 255f, Color.blue(pc) / 255f)
                     RenderEffect.createRuntimeShaderEffect(shader, "content")
                 }
                 CreativeFilterType.DUOTONE -> {
@@ -435,16 +455,27 @@ object GpuHardwareAccelerator {
     private const val AGSL_SHARPEN = """
         uniform shader content;
         uniform float amount;
+        float3 unpremul(half4 p) {
+            return p.a > 0.004 ? float3(p.rgb) / float(p.a) : float3(0.0);
+        }
         half4 main(float2 coord) {
             half4 c = content.eval(coord);
-            if (c.a < 0.004) return c;
+            float a = float(c.a);
+            if (a < 0.004) return c;
+            float3 cc = unpremul(c);
             half4 u = content.eval(coord + float2(0.0, -1.0));
             half4 d = content.eval(coord + float2(0.0,  1.0));
             half4 l = content.eval(coord + float2(-1.0, 0.0));
             half4 r = content.eval(coord + float2( 1.0, 0.0));
-            float3 avg = (float3(u.rgb) + float3(d.rgb) + float3(l.rgb) + float3(r.rgb)) * 0.25;
-            float3 sharp = clamp(float3(c.rgb) + (float3(c.rgb) - avg) * amount, 0.0, float(c.a));
-            return half4(half3(sharp), c.a);
+            float wSum = 0.0;
+            float3 avgSum = float3(0.0);
+            if (u.a > 0.01) { avgSum += unpremul(u); wSum += 1.0; }
+            if (d.a > 0.01) { avgSum += unpremul(d); wSum += 1.0; }
+            if (l.a > 0.01) { avgSum += unpremul(l); wSum += 1.0; }
+            if (r.a > 0.01) { avgSum += unpremul(r); wSum += 1.0; }
+            float3 avg = wSum > 0.0 ? avgSum / wSum : cc;
+            float3 sharp = clamp(cc + (cc - avg) * amount, 0.0, 1.0);
+            return half4(half3(sharp * a), c.a);
         }
     """
 
@@ -479,14 +510,74 @@ object GpuHardwareAccelerator {
     private const val AGSL_FILM_GRAIN = """
         uniform shader content;
         uniform float amp;
+        uniform float normAmt;
+        uniform float noiseMode;
+        uniform float scale;
+        uniform float mono;
+        float hash2(float2 p, float seed) {
+            return fract(sin(dot(p + seed * 17.13, float2(12.9898, 78.233))) * 43758.5453) * 2.0 - 1.0;
+        }
+        float vnoise(float2 p, float seed) {
+            float2 i = floor(p);
+            float2 f = fract(p);
+            float2 u = f * f * (3.0 - 2.0 * f);
+            float a = hash2(i, seed);
+            float b = hash2(i + float2(1.0, 0.0), seed);
+            float c = hash2(i + float2(0.0, 1.0), seed);
+            float d = hash2(i + float2(1.0, 1.0), seed);
+            return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+        }
+        float sampleNoise(float2 coord, float seed) {
+            float s = max(scale, 0.25);
+            float2 sp = floor(coord / s);
+            if (noiseMode < 0.5) {
+                return hash2(sp, seed) * amp * 0.85;
+            } else if (noiseMode < 1.5) {
+                float g = hash2(sp, seed) + hash2(sp + float2(17.0, 31.0), seed + 7.0) + hash2(sp + float2(-29.0, 11.0), seed + 13.0);
+                return (g / 1.732) * amp * 0.92;
+            } else if (noiseMode < 2.5) {
+                return hash2(sp, seed) * amp * 1.05;
+            } else if (noiseMode < 3.5) {
+                float2 fp = coord / (8.0 * s);
+                float o = vnoise(fp, seed) + vnoise(fp * 2.1, seed + 5.0) * 0.5 + vnoise(fp * 4.2, seed + 19.0) * 0.25;
+                return (o / 1.75) * amp * 1.15;
+            } else if (noiseMode < 4.5) {
+                float hs = vnoise(float2(coord.x / (18.0 * s), coord.y / (1.8 * s)), seed);
+                float vs = vnoise(float2(coord.x / (2.0 * s), coord.y / (16.0 * s)), seed + 11.0);
+                float fine = hash2(sp, seed + 23.0) * 0.25;
+                return (hs * 0.55 + vs * 0.45 + fine) * amp * 0.85;
+            } else if (noiseMode < 5.5) {
+                float p = (hash2(sp, seed) + 1.0) * 0.5;
+                float th = clamp(0.04 + normAmt * 0.22, 0.04, 0.35);
+                if (p > 1.0 - th * 0.5) return amp * 1.65;
+                if (p < th * 0.5) return -amp * 1.65;
+                return 0.0;
+            } else {
+                float cell = max(3.0 * s, 1.5);
+                float2 gf = fract(coord / cell) - 0.5;
+                float dist = length(gf) * 1.414;
+                float jit = hash2(floor(coord / cell), seed) * 0.22;
+                float wave = sin((coord.x + coord.y) * (1.2 / s)) * 0.15;
+                return ((0.5 - dist) * 1.6 + jit + wave) * amp * 0.95;
+            }
+        }
         half4 main(float2 coord) {
             half4 src = content.eval(coord);
             float a = float(src.a);
             if (a < 0.004) return src;
-            float h = fract(sin(dot(floor(coord), float2(12.9898, 78.233))) * 43758.5453);
-            float n = (h * 2.0 - 1.0) * amp;
-            float3 unpremul = clamp(float3(src.rgb) / a + float3(n), 0.0, 1.0);
-            return half4(half3(unpremul * a), src.a);
+            float3 nVec;
+            if (mono > 0.5) {
+                float n = sampleNoise(coord, 0.0);
+                nVec = float3(n);
+            } else {
+                nVec = float3(
+                    sampleNoise(coord, 1.0),
+                    sampleNoise(coord, 2.0),
+                    sampleNoise(coord, 3.0)
+                );
+            }
+            float3 unp = clamp(float3(src.rgb) / a + nVec, 0.0, 1.0);
+            return half4(half3(unp * a), src.a);
         }
     """
 
@@ -497,7 +588,12 @@ object GpuHardwareAccelerator {
             half4 cR = content.eval(coord - shiftVec);
             half4 cG = content.eval(coord);
             half4 cB = content.eval(coord + shiftVec);
-            return half4(cR.r, cG.g, cB.b, max(max(cR.a, cG.a), cB.a));
+            float outA = max(max(float(cR.a), float(cG.a)), float(cB.a));
+            if (outA < 0.004) return half4(0.0);
+            float r = cR.a > 0.004 ? float(cR.r) / float(cR.a) : 0.0;
+            float g = cG.a > 0.004 ? float(cG.g) / float(cG.a) : 0.0;
+            float b = cB.a > 0.004 ? float(cB.b) / float(cB.a) : 0.0;
+            return half4(half(r * outA), half(g * outA), half(b * outA), half(outA));
         }
     """
 
@@ -515,17 +611,26 @@ object GpuHardwareAccelerator {
         uniform float cellSize;
         uniform float cosA;
         uniform float sinA;
+        uniform float3 dotRgb;
+        uniform float3 paperRgb;
         half4 main(float2 coord) {
             half4 src = content.eval(coord);
-            if (src.a < 0.02) return src;
-            float2 rot = float2(coord.x * cosA - coord.y * sinA, coord.x * sinA + coord.y * cosA);
+            float a = float(src.a);
+            if (a < 0.02) return src;
+            float2 rot = float2(coord.x * cosA + coord.y * sinA, -coord.x * sinA + coord.y * cosA);
             float2 cellCenter = (floor(rot / cellSize) + 0.5) * cellSize;
-            float2 d = rot - cellCenter;
-            float dist = sqrt(d.x * d.x + d.y * d.y) / (cellSize * 0.7071);
-            float lum = dot(src.rgb, half3(0.299, 0.587, 0.114));
-            float dotRadius = sqrt(max(0.0, 1.0 - lum));
-            half ink = dist <= dotRadius ? half(0.12) : half(0.98);
-            return half4(ink * src.a, ink * src.a, ink * src.a, src.a);
+            float2 sampleCoord = float2(cellCenter.x * cosA - cellCenter.y * sinA, cellCenter.x * sinA + cellCenter.y * cosA);
+            half4 s = content.eval(sampleCoord);
+            float sa = max(float(s.a), 0.004);
+            float3 sRgb = clamp(float3(s.rgb) / sa, 0.0, 1.0);
+            float lum = dot(sRgb, float3(0.299, 0.587, 0.114));
+            float darkness = clamp(1.0 - lum, 0.0, 1.0);
+            float dist = length(rot - cellCenter) / cellSize;
+            float dotRadius = 0.68 * sqrt(darkness);
+            float edge = clamp(1.1 / cellSize, 0.03, 0.18);
+            float dotCov = smoothstep(dotRadius + edge * 0.5, dotRadius - edge * 0.5, dist);
+            float3 mixed = mix(paperRgb, dotRgb, dotCov);
+            return half4(half3(mixed * a), src.a);
         }
     """
 
@@ -535,8 +640,11 @@ object GpuHardwareAccelerator {
         uniform float3 highlightRgb;
         half4 main(float2 coord) {
             half4 src = content.eval(coord);
-            float lum = dot(src.rgb, half3(0.299, 0.587, 0.114));
-            float3 mixed = mix(shadowRgb, highlightRgb, lum) * float(src.a);
+            float a = float(src.a);
+            if (a < 0.004) return src;
+            float3 unp = clamp(float3(src.rgb) / a, 0.0, 1.0);
+            float lum = dot(unp, float3(0.299, 0.587, 0.114));
+            float3 mixed = mix(shadowRgb, highlightRgb, lum) * a;
             return half4(half3(mixed), src.a);
         }
     """
@@ -546,9 +654,11 @@ object GpuHardwareAccelerator {
         uniform float levels;
         half4 main(float2 coord) {
             half4 src = content.eval(coord);
-            float a = max(float(src.a), 0.001);
-            float3 unpremul = float3(src.rgb) / a;
-            float3 quant = floor(unpremul * levels + 0.5) / levels;
+            float a = float(src.a);
+            if (a < 0.004) return src;
+            float steps = max(levels - 1.0, 1.0);
+            float3 unpremul = clamp(float3(src.rgb) / a, 0.0, 1.0);
+            float3 quant = floor(unpremul * steps + 0.5) / steps;
             return half4(half3(quant * a), src.a);
         }
     """

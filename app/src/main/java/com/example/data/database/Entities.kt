@@ -58,6 +58,7 @@ data class CustomBrushEntity(
     val strokeWidth: Float,
     val pressureSizeSensitivity: Float = 0.65f,
     val pressureOpacitySensitivity: Float = 0f,
+    val strokeSmoothing: Float = 0.55f,
     val createdAt: Long
 ) {
     fun toPreset(): CustomBrushPreset = CustomBrushPreset(
@@ -80,6 +81,7 @@ data class CustomBrushEntity(
         strokeWidth = strokeWidth,
         pressureSizeSensitivity = pressureSizeSensitivity,
         pressureOpacitySensitivity = pressureOpacitySensitivity,
+        strokeSmoothing = strokeSmoothing,
         createdAt = createdAt
     )
 
@@ -104,6 +106,7 @@ data class CustomBrushEntity(
             strokeWidth = preset.strokeWidth,
             pressureSizeSensitivity = preset.pressureSizeSensitivity,
             pressureOpacitySensitivity = preset.pressureOpacitySensitivity,
+            strokeSmoothing = preset.strokeSmoothing,
             createdAt = preset.createdAt
         )
     }

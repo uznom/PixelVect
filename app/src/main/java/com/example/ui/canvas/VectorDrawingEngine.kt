@@ -808,8 +808,13 @@ class VectorDrawingEngine(
                 ).copy(
                     gradientOverlayEnabled = false,
                     patternOverlayEnabled = false
-                ).updateProStyle {
-                    copy(liveHslTone = LiveHslAndToneConfig())
+                ).withSnapseed(SnapseedLayerConfig()).updateProStyle {
+                    copy(
+                        liveHslTone = LiveHslAndToneConfig(),
+                        noiseType = NoiseType.FILM_GRAIN,
+                        noiseScale = 1f,
+                        noiseMonochrome = true
+                    )
                 }
             }
         }
@@ -1054,8 +1059,16 @@ class VectorDrawingEngine(
             val lowerRect = EnvelopeWarpAndPerspectiveEngine.computeLayerExpandedArtboardRect(lowerLayer)
             if (!RectF.intersects(lowerRect, upperRect)) continue
 
+            val isLikelyBackground = lowerLayer.type == LayerType.RECTANGLE &&
+                lowerLayer.groupId == null &&
+                lowerIdx == 0 &&
+                lowerLayer.width * lowerLayer.height >= (upperRect.width() * upperRect.height() * 2.5f) &&
+                lowerLayer.width >= 600f && lowerLayer.height >= 600f
+
             // Collect active weave zones from either the lower layer (targeting upperLayer or any upper layer)
             // or from upperLayer (so tapping/lassoing while either overlapping layer is selected works seamlessly!)
+            // Guard: when targetOverLayerId is null on upperLayer (e.g., tapping a Text layer over a background),
+            // never paint a full-canvas background rect on top of the text!
             val matchingZones = buildList {
                 for (z in lowerLayer.intertwineZones) {
                     if (z.invertOrder && (z.targetOverLayerId == null || z.targetOverLayerId == upperLayer.id)) {
@@ -1063,7 +1076,9 @@ class VectorDrawingEngine(
                     }
                 }
                 for (z in upperLayer.intertwineZones) {
-                    if (z.invertOrder && (z.targetOverLayerId == null || z.targetOverLayerId == lowerLayer.id)) {
+                    val targetsLowerExplicitly = z.targetOverLayerId == lowerLayer.id
+                    val targetsLowerImplicitly = z.targetOverLayerId == null && !isLikelyBackground
+                    if (z.invertOrder && (targetsLowerExplicitly || targetsLowerImplicitly)) {
                         add(z to upperLayer.intertwineContactShadow)
                     }
                 }
@@ -1488,6 +1503,14 @@ class VectorDrawingEngine(
         if (layer.liveHslTone.isActive()) {
             LiveAdjustmentStackEngine.applyLiveHslAndSplitToneInPlace(workingBmp, layer.liveHslTone)
         }
+        if (SnapseedPhotoEngine.hasActiveEffects(layer.snapseed)) {
+            val deOverlay = layer.snapseed.doubleExposure.overlayImageUri?.let { getCachedBitmap(it) }
+            val snapBmp = SnapseedPhotoEngine.applyEffects(workingBmp, layer.snapseed, deOverlay)
+            if (snapBmp !== workingBmp) {
+                workingBmp.recycle()
+                workingBmp = snapBmp
+            }
+        }
         workingBmp.getPixels(pixels, 0, w, 0, 0, w, h)
         workingBmp.recycle()
 
@@ -1564,10 +1587,11 @@ class VectorDrawingEngine(
         }
 
         // Apply Perspective/Quad Warp if enabled / non-zero
-        if (layer.quadTopLeftX != 0f || layer.quadTopLeftY != 0f ||
+        val hasQuadWarp = layer.quadTopLeftX != 0f || layer.quadTopLeftY != 0f ||
             layer.quadTopRightX != 0f || layer.quadTopRightY != 0f ||
             layer.quadBottomRightX != 0f || layer.quadBottomRightY != 0f ||
-            layer.quadBottomLeftX != 0f || layer.quadBottomLeftY != 0f) {
+            layer.quadBottomLeftX != 0f || layer.quadBottomLeftY != 0f
+        if (hasQuadWarp) {
 
             val w = layer.width
             val h = layer.height
@@ -1763,9 +1787,35 @@ class VectorDrawingEngine(
                             maximizeTextContrast = maximizeTextContrast,
                             viewportRectCanvas = null
                         )
+                        if (!wireframeMode) {
+                            renderIntertwineOverPassForUpperLayer(
+                                targetCanvas = canvas,
+                                siblings = children,
+                                upperIndex = index,
+                                allLayers = allLayers,
+                                canvasZoom = canvasZoom,
+                                gpuShadersEnabled = gpuShadersEnabled,
+                                contrastLevel = contrastLevel,
+                                maximizeTextContrast = maximizeTextContrast,
+                                viewportRectCanvas = null
+                            )
+                        }
                         index = chainEnd + 1
                     } else {
                         renderLayerInternal(canvas, child, allLayers, canvasZoom, gpuShadersEnabled, contrastLevel, maximizeTextContrast, wireframeMode)
+                        if (!wireframeMode) {
+                            renderIntertwineOverPassForUpperLayer(
+                                targetCanvas = canvas,
+                                siblings = children,
+                                upperIndex = index,
+                                allLayers = allLayers,
+                                canvasZoom = canvasZoom,
+                                gpuShadersEnabled = gpuShadersEnabled,
+                                contrastLevel = contrastLevel,
+                                maximizeTextContrast = maximizeTextContrast,
+                                viewportRectCanvas = null
+                            )
+                        }
                         index++
                     }
                 }
@@ -1775,6 +1825,26 @@ class VectorDrawingEngine(
         } else {
             // Draw regular vector shape or text
             drawLayerContent(canvas, layer, layerAlpha, rawPaint, gpuShadersEnabled, canvasZoom, contrastLevel, maximizeTextContrast)
+            if (hasQuadWarp && layer.mockupSurfaceShading > 0.01f &&
+                layer.type != LayerType.GROUP && layer.type != LayerType.ADJUSTMENT
+            ) {
+                val shadeClip = if (
+                    layer.type != LayerType.IMAGE && layer.type != LayerType.TEXT &&
+                    layer.envelopeWarpType == EnvelopeWarpType.NONE
+                ) {
+                    buildShapePath(layer)
+                } else {
+                    null
+                }
+                EnvelopeWarpAndPerspectiveEngine.drawMockupSurfaceShading(
+                    canvas = canvas,
+                    layer = layer,
+                    clipPath = shadeClip,
+                    w = layer.width,
+                    h = layer.height,
+                    layerAlpha = layerAlpha
+                )
+            }
         }
 
         if (compositeSaveCount != -1) {
@@ -1877,17 +1947,6 @@ class VectorDrawingEngine(
 
         val hasActiveMask = layer.eraserPaths.isNotEmpty() && layer.maskEnabled
         val hasBezierMask = layer.bezierMaskEnabled && layer.bezierMaskNodes.size >= 3
-        val hasChromaKey = layer.eraseColorEnabled
-        val hasGamma = abs(layer.levelsGamma - 1f) > 0.02f
-        val hasPixelCreativeFilter = layer.creativeFilterType == CreativeFilterType.POSTERIZE ||
-            layer.creativeFilterType == CreativeFilterType.THRESHOLD ||
-            layer.creativeFilterType == CreativeFilterType.DUOTONE ||
-            layer.creativeFilterType == CreativeFilterType.HALFTONE ||
-            layer.creativeFilterType == CreativeFilterType.PIXELATE ||
-            layer.creativeFilterType == CreativeFilterType.CRYSTALLIZE ||
-            layer.creativeFilterType == CreativeFilterType.CHROMATIC_ABERRATION
-        val hasBlur = layer.gaussianBlurRadius > 0.5f
-        val hasColorGrading = ColorGradingEngine.hasAnyColorGrading(layer)
         val hasOverlayOrVignette = (layer.colorOverlayEnabled && layer.colorOverlayOpacity > 0.01f) ||
             (layer.gradientOverlayEnabled && layer.gradientOverlayOpacity > 0.01f) ||
             (layer.patternOverlayEnabled && layer.patternOverlayOpacity > 0.01f) ||
@@ -2053,12 +2112,13 @@ class VectorDrawingEngine(
         val hasColorGrading = ColorGradingEngine.hasAnyColorGrading(layer)
         val hasExtraPhotoFilters = ColorGradingEngine.hasExtraPhotoFilters(layer)
         val hasLiveHslTone = layer.liveHslTone.isActive()
+        val hasSnapseedFx = SnapseedPhotoEngine.hasActiveEffects(layer.snapseed)
         val hasOverlayOrVignette = (layer.colorOverlayEnabled && layer.colorOverlayOpacity > 0.01f) ||
             (layer.gradientOverlayEnabled && layer.gradientOverlayOpacity > 0.01f) ||
             (layer.patternOverlayEnabled && layer.patternOverlayOpacity > 0.01f) ||
             (layer.customPatternEnabled && layer.customPatternOpacity > 0.01f) ||
             layer.vignetteStrength > 0.01f
-        val needsPixelPass = hasChromaKey || hasGamma || hasPixelCreativeFilter || hasBlur || hasColorGrading || hasExtraPhotoFilters || hasLiveHslTone
+        val needsPixelPass = hasChromaKey || hasGamma || hasPixelCreativeFilter || hasBlur || hasColorGrading || hasExtraPhotoFilters || hasLiveHslTone || hasSnapseedFx
 
         // Draw Glossy Floor Reflection underneath the main layer (PixelLab Reflection)
         if (layer.reflectionEnabled && layer.reflectionOpacity > 0.01f) {
@@ -2080,13 +2140,33 @@ class VectorDrawingEngine(
         )
 
         if (needsPixelPass) {
-            // LRU-cached unified offscreen pixel pipeline: Chroma Key (Erase Color), Gamma LUT, Posterize, Threshold, Duotone, Software Gaussian Blur
-            val pad = if (hasBlur) (layer.gaussianBlurRadius * 1.5f).coerceAtMost(48f) else 0f
-            val scale = canvasZoom.coerceIn(0.75f, 1.5f)
+            // LRU-cached unified offscreen pixel pipeline: Chroma Key (Erase Color), Gamma LUT, Posterize, Threshold, Duotone, Smooth 3-Pass Gaussian Blur, Motion/Radial Blur, Multi-Type Noise
+            val extraAppearancePad = (layer.appearanceStack.maxOfOrNull {
+                if (it.enabled) it.strokeWidth + abs(it.offsetX) + abs(it.offsetY) else 0f
+            } ?: 0f)
+            val filterPad = maxOf(
+                if (hasBlur) layer.gaussianBlurRadius * 2.2f + 12f else 0f,
+                if (layer.motionBlurRadius > 0.5f) layer.motionBlurRadius * 1.25f + 8f else 0f,
+                if (layer.creativeFilterType == CreativeFilterType.CHROMATIC_ABERRATION) layer.aberrationShiftPx + 8f else 0f,
+                if (layer.strokeWidth > 0f || layer.outerStrokeEnabled || layer.shadowEnabled || extraAppearancePad > 0f) {
+                    maxOf(
+                        layer.strokeWidth + if (layer.outerStrokeEnabled) (layer.outerStrokeWidth + layer.outerStrokeGap) * 2f else 0f,
+                        layer.shadowBlur * 2f + maxOf(abs(layer.shadowOffsetX), abs(layer.shadowOffsetY)),
+                        extraAppearancePad + 8f
+                    )
+                } else 0f
+            ).coerceAtMost(220f)
+            val pad = filterPad
+            val maxDimPx = if (isHighResExportPass) 2400 else 1600
+            val scale = if (isHighResExportPass) {
+                canvasZoom.coerceIn(1.0f, 2.5f)
+            } else {
+                canvasZoom.coerceIn(0.75f, 1.5f)
+            }
             val cacheHash = computeLayerVisualContentHash(layer, contrastLevel, maximizeTextContrast) * 31 + (scale * 10f).roundToInt()
             val cachedBmp = pixelPassBitmapCache[layer.id]
             if (cachedBmp != null && cachedBmp.hash == cacheHash && !cachedBmp.bitmap.isRecycled) {
-                val drawPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply { this.alpha = alpha }
+                val drawPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG or Paint.DITHER_FLAG).apply { this.alpha = alpha }
                 canvas.drawBitmap(
                     cachedBmp.bitmap,
                     Rect(0, 0, cachedBmp.bitmap.width, cachedBmp.bitmap.height),
@@ -2098,8 +2178,8 @@ class VectorDrawingEngine(
 
             val totalW = w + pad * 2f
             val totalH = h + pad * 2f
-            val bmpW = (totalW * scale).toInt().coerceIn(1, 1600)
-            val bmpH = (totalH * scale).toInt().coerceIn(1, 1600)
+            val bmpW = (totalW * scale).toInt().coerceIn(1, maxDimPx)
+            val bmpH = (totalH * scale).toInt().coerceIn(1, maxDimPx)
             try {
                 val tempBmp = Bitmap.createBitmap(bmpW, bmpH, Bitmap.Config.ARGB_8888)
                 val tempCanvas = Canvas(tempBmp)
@@ -2108,7 +2188,7 @@ class VectorDrawingEngine(
 
                 drawLayerContentDirect(tempCanvas, layer, 255, gpuShadersEnabled, contrastLevel, maximizeTextContrast)
                 if (hasOverlayOrVignette) {
-                    applyOverlayAndVignette(tempCanvas, layer, w, h, 255)
+                    applyOverlayAndVignette(tempCanvas, layer, w, h, 255, pad.coerceAtLeast(strokeAndEffectPad))
                 }
                 if (hasActiveMask) {
                     applyNonDestructiveMask(tempCanvas, layer, RectF(-pad, -pad, w + pad, h + pad))
@@ -2309,9 +2389,10 @@ class VectorDrawingEngine(
                     }
                 }
 
-                // 4. Hardware-Independent Gaussian Blur (2-pass separable box blur fallback for export / API < 31)
+                // 4. Hardware-Independent Gaussian Blur (3-pass separable box blur ≈ true smooth Gaussian for export / API < 31)
                 if (hasBlur) {
-                    val radiusPx = (layer.gaussianBlurRadius * (bmpW / totalW) * 0.55f).roundToInt().coerceIn(1, 28)
+                    val radiusPx = (layer.gaussianBlurRadius * (bmpW / totalW) * 0.48f).roundToInt().coerceIn(1, 36)
+                    applyFastBoxBlur(pixels, bmpW, bmpH, radiusPx)
                     applyFastBoxBlur(pixels, bmpW, bmpH, radiusPx)
                     applyFastBoxBlur(pixels, bmpW, bmpH, radiusPx)
                 }
@@ -2320,16 +2401,22 @@ class VectorDrawingEngine(
                 if (hasLiveHslTone) {
                     LiveAdjustmentStackEngine.applyLiveHslAndSplitToneInPlace(tempBmp, layer.liveHslTone)
                 }
-                val finalBmp = if (hasExtraPhotoFilters) {
+                val fxBmp = if (hasExtraPhotoFilters) {
                     val fx = ColorGradingEngine.applyExtraPhotoFilters(tempBmp, layer)
                     if (fx !== tempBmp) tempBmp.recycle()
                     fx
                 } else tempBmp
+                val finalBmp = if (hasSnapseedFx) {
+                    val deOverlay = layer.snapseed.doubleExposure.overlayImageUri?.let { getCachedBitmap(it) }
+                    val snapBmp = SnapseedPhotoEngine.applyEffects(fxBmp, layer.snapseed, deOverlay)
+                    if (snapBmp !== fxBmp) fxBmp.recycle()
+                    snapBmp
+                } else fxBmp
                 pixelPassBitmapCache.put(layer.id, CachedPixelBitmap(cacheHash, pad, finalBmp))?.bitmap?.recycle()
                 val drawPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
                     this.alpha = alpha
                 }
-                canvas.drawBitmap(finalBmp, Rect(0, 0, bmpW, bmpH), RectF(-pad, -pad, w + pad, h + pad), drawPaint)
+                canvas.drawBitmap(finalBmp, Rect(0, 0, finalBmp.width, finalBmp.height), RectF(-pad, -pad, w + pad, h + pad), drawPaint)
             } catch (_: OutOfMemoryError) {
                 drawLayerContentDirect(canvas, layer, alpha, gpuShadersEnabled, contrastLevel, maximizeTextContrast)
             }
@@ -2340,10 +2427,12 @@ class VectorDrawingEngine(
             } else {
                 rawBounds
             }
-            val saveCount = canvas.saveLayer(bounds, null)
-            drawLayerContentDirect(canvas, layer, alpha, gpuShadersEnabled, contrastLevel, maximizeTextContrast)
+            val layerAlphaPaint = if (alpha < 255) Paint().apply { this.alpha = alpha } else null
+            val saveCount = canvas.saveLayer(bounds, layerAlphaPaint)
+            // Draw content & SRC_ATOP overlays at full 255 inside isolated layer, then apply layer alpha once!
+            drawLayerContentDirect(canvas, layer, 255, gpuShadersEnabled, contrastLevel, maximizeTextContrast)
             if (hasOverlayOrVignette) {
-                applyOverlayAndVignette(canvas, layer, w, h, alpha)
+                applyOverlayAndVignette(canvas, layer, w, h, 255, strokeAndEffectPad)
             }
             if (hasActiveMask) {
                 applyNonDestructiveMask(canvas, layer, bounds)
@@ -2397,14 +2486,22 @@ class VectorDrawingEngine(
         layer: DesignLayer,
         w: Float,
         h: Float,
-        alpha: Int
+        alpha: Int,
+        extraPad: Float = 40f
     ) {
-        val pad = maxOf(layer.strokeWidth, layer.depth3D, 40f)
+        val pad = maxOf(
+            layer.strokeWidth + if (layer.outerStrokeEnabled) (layer.outerStrokeWidth + layer.outerStrokeGap) * 2f else 0f,
+            layer.depth3D,
+            layer.shadowBlur * 2f + maxOf(abs(layer.shadowOffsetX), abs(layer.shadowOffsetY)),
+            extraPad,
+            40f
+        )
         val rect = RectF(-pad, -pad, w + pad, h + pad)
         if (layer.colorOverlayEnabled && layer.colorOverlayOpacity > 0.01f) {
-            val overlayPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            val colA = Color.alpha(layer.colorOverlayColor).coerceAtLeast(1) / 255f
+            val overlayPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG).apply {
                 color = layer.colorOverlayColor
-                this.alpha = (layer.colorOverlayOpacity.coerceIn(0f, 1f) * alpha).toInt().coerceIn(0, 255)
+                this.alpha = (layer.colorOverlayOpacity.coerceIn(0f, 1f) * colA * alpha).toInt().coerceIn(0, 255)
                 xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_ATOP)
             }
             canvas.drawRect(rect, overlayPaint)
@@ -2943,7 +3040,7 @@ class VectorDrawingEngine(
         val displayText = layer.formattedDisplayText()
         val lines = displayText.split("\n")
         val smallCapFactor = if (layer.textCase == TextCaseMode.SMALL_CAPS) 0.85f else 1f
-        val effectiveTextSize = (layer.textSize * layer.textScaleY.coerceIn(0.4f, 2.5f) * smallCapFactor).coerceAtLeast(6f)
+        val effectiveTextSize = (layer.textSize * layer.textScaleY.coerceIn(0.4f, 2.5f) * smallCapFactor).coerceAtLeast(1f)
         val lineHeight = effectiveTextSize * lineMult
         val startY = h / 2f - (lines.size - 1) * lineHeight * 0.5f + effectiveTextSize * 0.32f + layer.baselineShift
         val padL = layer.textPaddingLeft.coerceIn(0f, 120f)
@@ -3580,19 +3677,21 @@ class VectorDrawingEngine(
         drawTextWithPaint: (Canvas, Paint) -> Unit
     ) {
         val rad = Math.toRadians(layer.embossAngle.toDouble())
-        val dist = (layer.embossBevel * 0.35f).coerceIn(1f, 12f)
+        val dist = (layer.embossBevel * 0.35f).coerceIn(1f, if (isHighResExportPass) 24f else 12f)
         val dx = cos(rad).toFloat() * dist
         val dy = sin(rad).toFloat() * dist
-        val intensity = (layer.embossIntensity / 100f).coerceIn(0.1f, 1f)
-        val specular = (layer.embossSpecular / 100f).coerceIn(0.1f, 1f)
+        val intensity = (layer.embossIntensity / 100f).coerceIn(0.05f, 1f)
+        val specular = (layer.embossSpecular / 100f).coerceIn(0.05f, 1f)
         val ambientDark = (1f - (layer.embossAmbient / 100f).coerceIn(0f, 0.9f)) * intensity
-        val blurR = (layer.embossBevel * 0.25f).coerceIn(0.5f, 10f)
+        val blurR = (layer.embossBevel * (if (isHighResExportPass) 0.42f else 0.30f)).coerceIn(0.8f, if (isHighResExportPass) 20f else 12f)
 
-        val pad = dist * 2f + blurR * 2f + 16f
+        val pad = dist * 2.5f + blurR * 2.5f + 24f
         val bounds = RectF(-pad, -pad, w + pad, h + pad)
         val saveMask = canvas.saveLayer(bounds, null)
         // Base alpha silhouette of text
         val maskPaint = Paint(baseTextPaint).apply {
+            isAntiAlias = true
+            isDither = true
             style = Paint.Style.FILL
             color = Color.BLACK
             this.alpha = 255
@@ -3615,12 +3714,16 @@ class VectorDrawingEngine(
             floatArrayOf(0f, 0.5f, 1f),
             Shader.TileMode.CLAMP
         )
-        canvas.drawRect(bounds, Paint(Paint.ANTI_ALIAS_FLAG).apply { shader = sheenGrad })
+        canvas.drawRect(bounds, Paint(Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG).apply { shader = sheenGrad })
 
-        // Broad soft bevel highlight + tight specular rim
+        // Broad soft bevel highlight + smooth outer-soft specular rim
         val lightPaint = Paint(baseTextPaint).apply {
+            isAntiAlias = true
+            isDither = true
             style = Paint.Style.STROKE
-            strokeWidth = (layer.embossBevel * 0.55f).coerceIn(1.5f, 18f)
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+            strokeWidth = (layer.embossBevel * 0.65f).coerceIn(1.5f, if (isHighResExportPass) 28f else 18f)
             color = Color.WHITE
             this.alpha = (alpha * intensity * (0.45f + 0.55f * specular)).toInt().coerceIn(0, 255)
             maskFilter = BlurMaskFilter(blurR, BlurMaskFilter.Blur.NORMAL)
@@ -3631,20 +3734,29 @@ class VectorDrawingEngine(
         canvas.restore()
 
         val crispSpecPaint = Paint(baseTextPaint).apply {
+            isAntiAlias = true
+            isDither = true
             style = Paint.Style.STROKE
-            strokeWidth = (layer.embossBevel * 0.22f).coerceIn(1f, 6f)
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+            strokeWidth = (layer.embossBevel * 0.24f).coerceIn(1f, if (isHighResExportPass) 12f else 6f)
             color = Color.WHITE
-            this.alpha = (alpha * specular * intensity * 0.72f).toInt().coerceIn(0, 230)
+            this.alpha = (alpha * specular * intensity * 0.68f).toInt().coerceIn(0, 220)
+            maskFilter = BlurMaskFilter((blurR * 0.38f).coerceAtLeast(0.6f), BlurMaskFilter.Blur.NORMAL)
         }
         canvas.save()
-        canvas.translate(-dx * 0.55f, -dy * 0.55f)
+        canvas.translate(-dx * 0.52f, -dy * 0.52f)
         drawTextWithPaint(canvas, crispSpecPaint)
         canvas.restore()
 
-        // Opposite dark bevel rim
+        // Opposite smooth dark bevel rim
         val darkPaint = Paint(baseTextPaint).apply {
+            isAntiAlias = true
+            isDither = true
             style = Paint.Style.STROKE
-            strokeWidth = (layer.embossBevel * 0.55f).coerceIn(1.5f, 18f)
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+            strokeWidth = (layer.embossBevel * 0.65f).coerceIn(1.5f, if (isHighResExportPass) 28f else 18f)
             color = Color.BLACK
             this.alpha = (alpha * ambientDark * 0.88f).toInt().coerceIn(0, 255)
             maskFilter = BlurMaskFilter(blurR, BlurMaskFilter.Blur.NORMAL)
@@ -3876,16 +3988,16 @@ class VectorDrawingEngine(
             )
         }
 
-        // Hardware-Safe Directional Bevel / Emboss (works reliably on GPU hardware Canvas!)
+        // Hardware-Safe Directional Bevel / Emboss (works reliably on GPU hardware Canvas & smooth on export!)
         if (layer.embossEnabled) {
             val rad = Math.toRadians(layer.embossAngle.toDouble())
-            val dist = (layer.embossBevel * 0.45f).coerceIn(1f, 16f)
+            val dist = (layer.embossBevel * 0.45f).coerceIn(1f, if (isHighResExportPass) 26f else 16f)
             val dx = cos(rad).toFloat() * dist
             val dy = sin(rad).toFloat() * dist
-            val intensity = (layer.embossIntensity / 100f).coerceIn(0.1f, 1f)
-            val specular = (layer.embossSpecular / 100f).coerceIn(0.1f, 1f)
+            val intensity = (layer.embossIntensity / 100f).coerceIn(0.05f, 1f)
+            val specular = (layer.embossSpecular / 100f).coerceIn(0.05f, 1f)
             val ambientDark = (1f - (layer.embossAmbient / 100f).coerceIn(0f, 0.9f)) * intensity
-            val blurR = (layer.embossBevel * 0.35f).coerceIn(0.5f, 14f)
+            val blurR = (layer.embossBevel * (if (isHighResExportPass) 0.48f else 0.38f)).coerceIn(0.8f, if (isHighResExportPass) 24f else 14f)
 
             canvas.save()
             canvas.clipPath(path)
@@ -3902,11 +4014,13 @@ class VectorDrawingEngine(
                 floatArrayOf(0f, 0.5f, 1f),
                 Shader.TileMode.CLAMP
             )
-            canvas.drawRect(0f, 0f, w, h, Paint(Paint.ANTI_ALIAS_FLAG).apply { shader = sheenGrad })
+            canvas.drawRect(0f, 0f, w, h, Paint(Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG).apply { shader = sheenGrad })
 
-            val highlightPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            val highlightPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG).apply {
                 style = Paint.Style.STROKE
-                strokeWidth = layer.embossBevel.coerceIn(2f, 32f)
+                strokeCap = Paint.Cap.ROUND
+                strokeJoin = Paint.Join.ROUND
+                strokeWidth = layer.embossBevel.coerceIn(2f, if (isHighResExportPass) 44f else 32f)
                 color = Color.WHITE
                 this.alpha = (alpha * intensity * (0.4f + 0.6f * specular)).toInt().coerceIn(0, 255)
                 maskFilter = BlurMaskFilter(blurR, BlurMaskFilter.Blur.NORMAL)
@@ -3917,9 +4031,26 @@ class VectorDrawingEngine(
             canvas.drawPath(path, highlightPaint)
             canvas.restore()
 
-            val lowlightPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            val specRimPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG).apply {
                 style = Paint.Style.STROKE
-                strokeWidth = layer.embossBevel.coerceIn(2f, 32f)
+                strokeCap = Paint.Cap.ROUND
+                strokeJoin = Paint.Join.ROUND
+                strokeWidth = (layer.embossBevel * 0.34f).coerceIn(1f, if (isHighResExportPass) 18f else 10f)
+                color = Color.WHITE
+                this.alpha = (alpha * specular * intensity * 0.55f).toInt().coerceIn(0, 200)
+                maskFilter = BlurMaskFilter((blurR * 0.4f).coerceAtLeast(0.6f), BlurMaskFilter.Blur.NORMAL)
+                if (r > 0f && layer.type == LayerType.STAR) pathEffect = CornerPathEffect(r)
+            }
+            canvas.save()
+            canvas.translate(-dx * 0.48f, -dy * 0.48f)
+            canvas.drawPath(path, specRimPaint)
+            canvas.restore()
+
+            val lowlightPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeCap = Paint.Cap.ROUND
+                strokeJoin = Paint.Join.ROUND
+                strokeWidth = layer.embossBevel.coerceIn(2f, if (isHighResExportPass) 44f else 32f)
                 color = Color.BLACK
                 this.alpha = (alpha * ambientDark * 0.85f).toInt().coerceIn(0, 255)
                 maskFilter = BlurMaskFilter(blurR, BlurMaskFilter.Blur.NORMAL)

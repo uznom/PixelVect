@@ -43,9 +43,10 @@ pub fn apply_color_grading_in_place(
     }
 
     let scale = 0.85_f32;
-    let sh = *shadows_rgb;
-    let md = *midtones_rgb;
-    let hi = *highlights_rgb;
+    let san = |v: f32| if v.is_finite() { v } else { 0.0 };
+    let sh = [san(shadows_rgb[0]), san(shadows_rgb[1]), san(shadows_rgb[2])];
+    let md = [san(midtones_rgb[0]), san(midtones_rgb[1]), san(midtones_rgb[2])];
+    let hi = [san(highlights_rgb[0]), san(highlights_rgb[1]), san(highlights_rgb[2])];
 
     pixels.par_chunks_mut(4096).for_each(|chunk| {
         for slot in chunk.iter_mut() {

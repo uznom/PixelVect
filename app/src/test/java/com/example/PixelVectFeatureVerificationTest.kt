@@ -19,6 +19,7 @@ import com.example.data.repository.PixelVectRepository
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.performScrollToKey
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.lifecycle.viewModelScope
@@ -39,7 +40,7 @@ import com.example.ui.editor.LayerArrange
 import com.example.ui.editor.LayersPanel
 import com.example.ui.editor.ProjectBrowserPanel
 import com.example.ui.editor.PvectArchive
-import com.example.ui.editor.SettingsDialog
+import com.example.ui.hyperos.HyperOSSettingsScreen
 import com.example.ui.editor.ToolType
 import com.example.ui.editor.decodePvectArchive
 import com.example.ui.editor.encodePvectArchive
@@ -233,9 +234,10 @@ class PixelVectFeatureVerificationTest {
         composeTestRule.setContent {
             MyApplicationTheme(darkTheme = true, dynamicColor = false) {
                 ScalableStudioProvider(uiScale = 1.0f) {
-                    SettingsDialog(
-                        state = EditorState(uiScale = 1.0f, themeMode = "SYSTEM"),
-                        onDismiss = {},
+                    HyperOSSettingsScreen(
+                        onBack = {},
+                        darkTheme = true,
+                        editorState = EditorState(uiScale = 1.0f, themeMode = "SYSTEM"),
                         onIntent = { capturedIntents.add(it) },
                         onImportFontsClick = {},
                         onImportSingleFontClick = {},
@@ -246,9 +248,13 @@ class PixelVectFeatureVerificationTest {
         }
         composeTestRule.waitForIdle()
 
-        composeTestRule.onNodeWithTag("ui_scale_value_label").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("ui_scale_preset_115%").performScrollTo().performClick()
-        composeTestRule.onNodeWithTag("theme_mode_dark").performScrollTo().performClick()
+        composeTestRule.onNodeWithTag("hyperos_row_ui_scale").performScrollTo().performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("ui_scale_preset_115%").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("hyperos_row_theme_mode").performScrollTo().performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("theme_mode_dark").performClick()
         composeTestRule.waitForIdle()
 
         assertTrue(capturedIntents.any { it is EditorIntent.SetUiScale && kotlin.math.abs(it.scale - 1.15f) < 0.01f })
@@ -313,9 +319,15 @@ class PixelVectFeatureVerificationTest {
             }
         }
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("editor_horizontal_floating_toolbar").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("editor_bottom_nav_bar").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("nav_tab_create").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("nav_tab_edit").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("nav_tab_photo").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("editor_header_layers_button").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("nav_tab_more").assertIsDisplayed()
         composeTestRule.onNodeWithTag("editor_export_button").assertIsDisplayed()
         composeTestRule.onNodeWithTag("editor_export_split_menu_button").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("editor_menu_button").assertIsDisplayed()
     }
 
     @Test
@@ -334,7 +346,7 @@ class PixelVectFeatureVerificationTest {
         composeTestRule.onNodeWithTag("editor_vertical_floating_toolbar").assertIsDisplayed()
         composeTestRule.onNodeWithTag("editor_export_button").assertIsDisplayed()
         composeTestRule.onNodeWithTag("editor_export_split_menu_button").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("editor_clipboard_button").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("editor_menu_button").assertIsDisplayed()
         composeTestRule.onNodeWithTag("tool_insert_media").assertIsDisplayed()
     }
 
@@ -838,8 +850,13 @@ class PixelVectFeatureVerificationTest {
         }
         composeTestRule.waitForIdle()
 
-        // Scroll to and tap starter template
-        composeTestRule.onNodeWithTag("project_browser_grid").performScrollToKey("p1")
+        // Scroll to library header and open search filter bar
+        composeTestRule.onNodeWithTag("project_browser_grid")
+            .performScrollToNode(androidx.compose.ui.test.hasTestTag("browser_filter_toggle"))
+        composeTestRule.onNodeWithTag("browser_filter_toggle").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("project_browser_grid")
+            .performScrollToNode(androidx.compose.ui.test.hasTestTag("browser_search_input"))
         composeTestRule.onNodeWithTag("browser_search_input").performTextInput("Alpha")
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("project_card_p2").assertIsDisplayed()

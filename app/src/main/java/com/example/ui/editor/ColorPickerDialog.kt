@@ -8,15 +8,16 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.BookmarkAdd
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Colorize
-import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.Link
-import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.BookmarkAdd
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Colorize
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -118,8 +119,8 @@ fun ColorPickerDialog(
         Surface(
             shape = MaterialTheme.shapes.extraLarge,
             color = colorScheme.surfaceContainerHigh,
-            border = BorderStroke(1.dp, colorScheme.outlineVariant),
-            tonalElevation = 6.dp,
+            border = BorderStroke(0.5.dp, colorScheme.outlineVariant),
+            tonalElevation = 0.dp,
             modifier = Modifier
                 .fillMaxWidth(0.92f)
                 .widthIn(max = 500.dp)
@@ -144,7 +145,7 @@ fun ColorPickerDialog(
                     )
                     IconButton(onClick = onDismiss) {
                         Icon(
-                            imageVector = Icons.Default.Close,
+                            imageVector = Icons.Rounded.Close,
                             contentDescription = "Close color picker",
                             tint = colorScheme.onSurfaceVariant
                         )
@@ -216,7 +217,7 @@ fun ColorPickerDialog(
                             .testTag("color_picker_eyedropper_button")
                     ) {
                         Icon(
-                            imageVector = Icons.Default.Colorize,
+                            imageVector = Icons.Rounded.Colorize,
                             contentDescription = "Eyedropper Sampler"
                         )
                     }
@@ -445,7 +446,7 @@ fun ColorPickerDialog(
                             horizontalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Default.Link,
+                                imageVector = Icons.Rounded.Link,
                                 contentDescription = null,
                                 tint = colorScheme.tertiary,
                                 modifier = Modifier.size(16.dp)
@@ -468,7 +469,7 @@ fun ColorPickerDialog(
                                         .height(32.dp)
                                         .testTag("global_swatch_update_linked_button")
                                 ) {
-                                    Icon(Icons.Default.Sync, contentDescription = null, modifier = Modifier.size(14.dp))
+                                    Icon(Icons.Rounded.Sync, contentDescription = null, modifier = Modifier.size(14.dp))
                                     Spacer(modifier = Modifier.width(3.dp))
                                     Text("Update Linked", style = MaterialTheme.typography.labelSmall)
                                 }
@@ -480,7 +481,7 @@ fun ColorPickerDialog(
                                     .height(32.dp)
                                     .testTag("global_swatch_new_button")
                             ) {
-                                Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(14.dp))
+                                Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(14.dp))
                                 Spacer(modifier = Modifier.width(2.dp))
                                 Text("Global", style = MaterialTheme.typography.labelSmall)
                             }
@@ -521,7 +522,7 @@ fun ColorPickerDialog(
                                     },
                                     trailingIcon = {
                                         Icon(
-                                            imageVector = Icons.Default.Close,
+                                            imageVector = Icons.Rounded.Close,
                                             contentDescription = "Delete global swatch",
                                             modifier = Modifier
                                                 .size(14.dp)
@@ -562,7 +563,7 @@ fun ColorPickerDialog(
                                         .height(32.dp)
                                         .testTag("color_picker_save_swatch_button")
                                 ) {
-                                    Icon(Icons.Default.BookmarkAdd, contentDescription = null, modifier = Modifier.size(14.dp))
+                                    Icon(Icons.Rounded.BookmarkAdd, contentDescription = null, modifier = Modifier.size(14.dp))
                                     Spacer(modifier = Modifier.width(4.dp))
                                     Text("Save", style = MaterialTheme.typography.labelSmall)
                                 }
@@ -574,7 +575,7 @@ fun ColorPickerDialog(
                                     .height(32.dp)
                                     .testTag("color_picker_new_palette_button")
                             ) {
-                                Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(14.dp))
+                                Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(14.dp))
                                 Spacer(modifier = Modifier.width(2.dp))
                                 Text("New", style = MaterialTheme.typography.labelSmall)
                             }
@@ -628,7 +629,7 @@ fun ColorPickerDialog(
                                     modifier = Modifier.size(48.dp)
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Default.DeleteOutline,
+                                        imageVector = Icons.Rounded.DeleteOutline,
                                         contentDescription = "Delete palette",
                                         tint = colorScheme.error,
                                         modifier = Modifier.size(20.dp)
@@ -726,6 +727,9 @@ fun ColorPickerDialog(
         var paletteName by remember { mutableStateOf("") }
         AlertDialog(
             onDismissRequest = { showNewPaletteDialog = false },
+            containerColor = com.example.ui.theme.LocalHyperColors.current.cardSurface,
+            tonalElevation = 0.dp,
+            shape = RoundedCornerShape(24.dp),
             title = { Text("New Offline Palette") },
             text = {
                 OutlinedTextField(
@@ -762,6 +766,9 @@ fun ColorPickerDialog(
         var swatchName by remember { mutableStateOf("") }
         AlertDialog(
             onDismissRequest = { showNewGlobalSwatchDialog = false },
+            containerColor = com.example.ui.theme.LocalHyperColors.current.cardSurface,
+            tonalElevation = 0.dp,
+            shape = RoundedCornerShape(24.dp),
             title = { Text("New Global Linked Swatch") },
             text = {
                 OutlinedTextField(

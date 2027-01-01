@@ -307,7 +307,7 @@ pub fn fit_cubic_beziers_packed(pts_xy: &[f32], max_error: f32, closed: bool) ->
         ];
     }
 
-    let err = max_error.clamp(0.15, 32.0);
+    let err = if max_error.is_finite() { max_error.clamp(0.15, 32.0) } else { 1.0 };
     let err_sq = err * err;
 
     // Detect sharp corners (turning angle > ~62 deg, cos < 0.47)
@@ -462,16 +462,18 @@ pub fn offset_polygon_flat(
     miter_limit: f32,
 ) -> Vec<f32> {
     let n_raw = poly_xy.len() / 2;
-    if n_raw < 3 || offset_px.abs() < 1e-4 {
+    if n_raw < 3 || !offset_px.is_finite() || offset_px.abs() < 1e-4 {
         return poly_xy.to_vec();
     }
 
     let mut pts: Vec<Pt> = Vec::with_capacity(n_raw);
     for i in 0..n_raw {
-        let p = Pt {
-            x: poly_xy[i * 2],
-            y: poly_xy[i * 2 + 1],
-        };
+        let px = poly_xy[i * 2];
+        let py = poly_xy[i * 2 + 1];
+        if !px.is_finite() || !py.is_finite() {
+            continue;
+        }
+        let p = Pt { x: px, y: py };
         if pts
             .last()
             .map(|prev| p.sub(*prev).len_sq() > 1e-4)
@@ -497,7 +499,7 @@ pub fn offset_polygon_flat(
     let sign = if signed_area >= 0.0 { 1.0_f32 } else { -1.0_f32 };
     let offset_sign = if offset_px >= 0.0 { 1.0_f32 } else { -1.0_f32 };
     let abs_off = offset_px.abs();
-    let max_miter = miter_limit.clamp(1.2, 8.0);
+    let max_miter = if miter_limit.is_finite() { miter_limit.clamp(1.2, 8.0) } else { 4.0 };
 
     let mut out: Vec<f32> = Vec::with_capacity(n * 6);
     for i in 0..n {

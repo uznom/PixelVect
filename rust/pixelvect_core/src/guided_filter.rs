@@ -24,19 +24,51 @@ fn box_mean_integral_into(
     }
 
     let sat_ref: &[f64] = sat;
+    let full_side = radius.saturating_mul(2).saturating_add(1) as f64;
+    let full_inv_area = 1.0 / (full_side * full_side);
+    let inner_x_end = w.saturating_sub(radius);
+    let inner_y_end = h.saturating_sub(radius);
+
     out.par_chunks_mut(w).enumerate().for_each(|(y, out_row)| {
         let y0 = y.saturating_sub(radius);
         let y1 = (y + radius).min(h - 1);
         let r0 = y0 * stride;
         let r1 = (y1 + 1) * stride;
         let dy = (y1 - y0 + 1) as f64;
-        for x in 0..w {
-            let x0 = x.saturating_sub(radius);
-            let x1 = (x + radius).min(w - 1);
-            let sum = sat_ref[r1 + x1 + 1] - sat_ref[r0 + x1 + 1] - sat_ref[r1 + x0]
-                + sat_ref[r0 + x0];
-            let area = ((x1 - x0 + 1) as f64) * dy;
-            out_row[x] = (sum / area) as f32;
+        let interior_y = y >= radius && y < inner_y_end;
+        if interior_y && radius < inner_x_end {
+            for x in 0..radius {
+                let x0 = x.saturating_sub(radius);
+                let x1 = (x + radius).min(w - 1);
+                let sum = sat_ref[r1 + x1 + 1] - sat_ref[r0 + x1 + 1] - sat_ref[r1 + x0]
+                    + sat_ref[r0 + x0];
+                let area = ((x1 - x0 + 1) as f64) * dy;
+                out_row[x] = (sum / area) as f32;
+            }
+            for x in radius..inner_x_end {
+                let x0 = x - radius;
+                let x1 = x + radius;
+                let sum = sat_ref[r1 + x1 + 1] - sat_ref[r0 + x1 + 1] - sat_ref[r1 + x0]
+                    + sat_ref[r0 + x0];
+                out_row[x] = (sum * full_inv_area) as f32;
+            }
+            for x in inner_x_end..w {
+                let x0 = x.saturating_sub(radius);
+                let x1 = (x + radius).min(w - 1);
+                let sum = sat_ref[r1 + x1 + 1] - sat_ref[r0 + x1 + 1] - sat_ref[r1 + x0]
+                    + sat_ref[r0 + x0];
+                let area = ((x1 - x0 + 1) as f64) * dy;
+                out_row[x] = (sum / area) as f32;
+            }
+        } else {
+            for x in 0..w {
+                let x0 = x.saturating_sub(radius);
+                let x1 = (x + radius).min(w - 1);
+                let sum = sat_ref[r1 + x1 + 1] - sat_ref[r0 + x1 + 1] - sat_ref[r1 + x0]
+                    + sat_ref[r0 + x0];
+                let area = ((x1 - x0 + 1) as f64) * dy;
+                out_row[x] = (sum / area) as f32;
+            }
         }
     });
 }
@@ -58,55 +90,69 @@ pub fn guided_filter_alpha(
     if guide_i.len() < n || src_p.len() < n || out_alpha.len() < n {
         return false;
     }
+    let sat_len = match w.checked_add(1).and_then(|wp| h.checked_add(1).and_then(|hp| wp.checked_mul(hp))) {
+        Some(v) => v,
+        None => return false,
+    };
+    let safe_radius = radius.min(w.max(h));
+    let safe_eps = if eps.is_finite() { eps.max(1e-6) } else { 1e-3 };
 
-    let mut sat = vec![0.0_f64; (w + 1) * (h + 1)];
+    let mut sat = vec![0.0_f64; sat_len];
     let mut mean_i = vec![0.0_f32; n];
-    let mut mean_p = vec![0.0_f32; n];
     let mut tmp_a = vec![0.0_f32; n];
     let mut tmp_b = vec![0.0_f32; n];
     let mut corr_i = vec![0.0_f32; n];
     let mut corr_ip = vec![0.0_f32; n];
 
-    box_mean_integral_into(&guide_i[..n], w, h, radius, &mut sat, &mut mean_i);
-    box_mean_integral_into(&src_p[..n], w, h, radius, &mut sat, &mut mean_p);
+    // Sanitize guide/src into SAT pass indirectly by ensuring tmp_a/tmp_b use finite values.
+    // Reuse out_alpha[..n] to store mean_p, cutting one full-frame allocation (~16 MB on 4K).
+    box_mean_integral_into(&guide_i[..n], w, h, safe_radius, &mut sat, &mut mean_i);
+    box_mean_integral_into(&src_p[..n], w, h, safe_radius, &mut sat, &mut out_alpha[..n]);
 
     tmp_a
         .par_iter_mut()
         .zip(tmp_b.par_iter_mut())
         .enumerate()
         .for_each(|(i, (ii, ip))| {
-            let gi = guide_i[i];
+            let gi = if guide_i[i].is_finite() { guide_i[i] } else { 0.0 };
+            let sp = if src_p[i].is_finite() { src_p[i] } else { 0.0 };
             *ii = gi * gi;
-            *ip = gi * src_p[i];
+            *ip = gi * sp;
         });
 
-    box_mean_integral_into(&tmp_a, w, h, radius, &mut sat, &mut corr_i);
-    box_mean_integral_into(&tmp_b, w, h, radius, &mut sat, &mut corr_ip);
+    box_mean_integral_into(&tmp_a, w, h, safe_radius, &mut sat, &mut corr_i);
+    box_mean_integral_into(&tmp_b, w, h, safe_radius, &mut sat, &mut corr_ip);
 
-    let safe_eps = eps.max(1e-6);
+    let mean_p_ref: &[f32] = &out_alpha[..n];
     tmp_a
         .par_iter_mut()
         .zip(tmp_b.par_iter_mut())
         .enumerate()
         .for_each(|(i, (a, b))| {
             let mi = mean_i[i];
-            let mp = mean_p[i];
+            let mp = mean_p_ref[i];
             let var_i = (corr_i[i] - mi * mi).max(0.0);
             let cov_ip = corr_ip[i] - mi * mp;
-            let ai = cov_ip / (var_i + safe_eps);
+            let ai = if var_i.is_finite() && cov_ip.is_finite() {
+                cov_ip / (var_i + safe_eps)
+            } else {
+                0.0
+            };
             *a = ai;
             *b = mp - ai * mi;
         });
 
     // Reuse corr_i / corr_ip for mean_a / mean_b
-    box_mean_integral_into(&tmp_a, w, h, radius, &mut sat, &mut corr_i);
-    box_mean_integral_into(&tmp_b, w, h, radius, &mut sat, &mut corr_ip);
+    box_mean_integral_into(&tmp_a, w, h, safe_radius, &mut sat, &mut corr_i);
+    box_mean_integral_into(&tmp_b, w, h, safe_radius, &mut sat, &mut corr_ip);
 
     out_alpha[..n]
         .par_iter_mut()
         .enumerate()
         .for_each(|(i, dst)| {
-            *dst = (corr_i[i] * guide_i[i] + corr_ip[i]).clamp(0.0, 1.0);
+            let gi = if guide_i[i].is_finite() { guide_i[i] } else { 0.0 };
+            let val = corr_i[i] * gi + corr_ip[i];
+            *dst = if val.is_finite() { val.clamp(0.0, 1.0) } else { 0.0 };
         });
 
     true

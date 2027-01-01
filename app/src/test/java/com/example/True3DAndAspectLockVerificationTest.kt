@@ -12,6 +12,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -448,9 +449,11 @@ class True3DAndAspectLockVerificationTest {
         }
         composeTestRule.waitForIdle()
 
-        // Expand "Position & Dimensions" accordion in Layout tab, then test 1-tap aspect lock chain button
-        composeTestRule.onNodeWithText("Position & Dimensions").performScrollTo().performClick()
-        composeTestRule.waitForIdle()
+        // Position & Dimensions now opens by default; expand only if collapsed, then test aspect lock chain button
+        if (composeTestRule.onAllNodesWithTag("inspector_aspect_lock_chain_button").fetchSemanticsNodes().isEmpty()) {
+            composeTestRule.onNodeWithText("Position & Dimensions").performScrollTo().performClick()
+            composeTestRule.waitForIdle()
+        }
         composeTestRule.onNodeWithTag("inspector_aspect_lock_chain_button").performScrollTo().assertIsDisplayed().performClick()
         composeTestRule.waitForIdle()
         assertTrue("Tapping chain button should lock aspect ratio", currentLayer.aspectLocked)

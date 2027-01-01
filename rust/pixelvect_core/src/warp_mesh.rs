@@ -98,7 +98,9 @@ pub fn deform_grid_mls_puppet(
 ) -> bool {
     let pin_count = pin_stiffnesses.len();
     let vert_count = (cols + 1).saturating_mul(rows + 1);
-    if w <= 1.0
+    if !w.is_finite()
+        || !h.is_finite()
+        || w <= 1.0
         || h <= 1.0
         || cols == 0
         || rows == 0
@@ -119,11 +121,17 @@ pub fn deform_grid_mls_puppet(
     if pin_count == 1 {
         let p0x = pin_origins_xy[0];
         let p0y = pin_origins_xy[1];
+        let t0x = pin_targets_xy[0];
+        let t0y = pin_targets_xy[1];
+        if !p0x.is_finite() || !p0y.is_finite() || !t0x.is_finite() || !t0y.is_finite() {
+            return false;
+        }
+        let s0 = if pin_stiffnesses[0].is_finite() { pin_stiffnesses[0] } else { 1.0 };
         px.push(p0x);
         py.push(p0y);
-        qx.push(pin_targets_xy[0]);
-        qy.push(pin_targets_xy[1]);
-        stiff.push(pin_stiffnesses[0].clamp(0.2, 3.0));
+        qx.push(t0x);
+        qy.push(t0y);
+        stiff.push(s0.clamp(0.2, 3.0));
 
         let min_dist = w.min(h) * 0.14;
         for (cx, cy) in [(0.0, 0.0), (w, 0.0), (w, h), (0.0, h)] {
@@ -137,11 +145,22 @@ pub fn deform_grid_mls_puppet(
         }
     } else {
         for i in 0..pin_count {
-            px.push(pin_origins_xy[i * 2]);
-            py.push(pin_origins_xy[i * 2 + 1]);
-            qx.push(pin_targets_xy[i * 2]);
-            qy.push(pin_targets_xy[i * 2 + 1]);
-            stiff.push(pin_stiffnesses[i].clamp(0.2, 3.0));
+            let ox = pin_origins_xy[i * 2];
+            let oy = pin_origins_xy[i * 2 + 1];
+            let tx = pin_targets_xy[i * 2];
+            let ty = pin_targets_xy[i * 2 + 1];
+            if !ox.is_finite() || !oy.is_finite() || !tx.is_finite() || !ty.is_finite() {
+                continue;
+            }
+            let si = if pin_stiffnesses[i].is_finite() { pin_stiffnesses[i] } else { 1.0 };
+            px.push(ox);
+            py.push(oy);
+            qx.push(tx);
+            qy.push(ty);
+            stiff.push(si.clamp(0.2, 3.0));
+        }
+        if px.is_empty() {
+            return false;
         }
     }
 
@@ -182,13 +201,20 @@ pub fn deform_grid_envelope(
     out_verts_xy: &mut [f32],
 ) -> bool {
     let vert_count = (cols + 1).saturating_mul(rows + 1);
-    if w <= 1.0 || h <= 1.0 || cols == 0 || rows == 0 || out_verts_xy.len() < vert_count * 2 {
+    if !w.is_finite()
+        || !h.is_finite()
+        || w <= 1.0
+        || h <= 1.0
+        || cols == 0
+        || rows == 0
+        || out_verts_xy.len() < vert_count * 2
+    {
         return false;
     }
 
-    let b = bend.clamp(-1.0, 1.0);
-    let dh = distort_h.clamp(-1.0, 1.0);
-    let dv = distort_v.clamp(-1.0, 1.0);
+    let b = if bend.is_finite() { bend.clamp(-1.0, 1.0) } else { 0.0 };
+    let dh = if distort_h.is_finite() { distort_h.clamp(-1.0, 1.0) } else { 0.0 };
+    let dv = if distort_v.is_finite() { distort_v.clamp(-1.0, 1.0) } else { 0.0 };
     let row_stride = (cols + 1) * 2;
     let inv_rows = 1.0 / rows as f32;
     let inv_cols = 1.0 / cols as f32;

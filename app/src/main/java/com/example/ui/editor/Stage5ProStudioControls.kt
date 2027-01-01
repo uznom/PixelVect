@@ -22,14 +22,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.ArrowDownward
-import androidx.compose.material.icons.filled.ArrowUpward
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.RestartAlt
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.ArrowDownward
+import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.RestartAlt
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -113,7 +113,7 @@ fun AppearanceStackAndPathEffectsEditor(
                     .testTag("appearance_add_fill_btn"),
                 contentPadding = PaddingValues(horizontal = 10.dp)
             ) {
-                Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(4.dp))
                 Text("Add Fill", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
             }
@@ -133,7 +133,7 @@ fun AppearanceStackAndPathEffectsEditor(
                     .testTag("appearance_add_stroke_btn"),
                 contentPadding = PaddingValues(horizontal = 10.dp)
             ) {
-                Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(4.dp))
                 Text("Add Stroke", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
             }
@@ -335,7 +335,7 @@ private fun AppearanceStackEntryCard(
                     modifier = Modifier.testTag("appearance_toggle_$index")
                 ) {
                     Icon(
-                        imageVector = if (entry.enabled) Icons.Default.Visibility else Icons.Default.VisibilityOff,
+                        imageVector = if (entry.enabled) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
                         contentDescription = if (entry.enabled) "Hide appearance item" else "Show appearance item",
                         modifier = Modifier.size(18.dp)
                     )
@@ -345,20 +345,20 @@ private fun AppearanceStackEntryCard(
                     enabled = index > 0,
                     modifier = Modifier.testTag("appearance_up_$index")
                 ) {
-                    Icon(Icons.Default.ArrowUpward, contentDescription = "Move appearance up", modifier = Modifier.size(18.dp))
+                    Icon(Icons.Rounded.ArrowUpward, contentDescription = "Move appearance up", modifier = Modifier.size(18.dp))
                 }
                 IconButton(
                     onClick = onMoveDown,
                     enabled = index < total - 1,
                     modifier = Modifier.testTag("appearance_down_$index")
                 ) {
-                    Icon(Icons.Default.ArrowDownward, contentDescription = "Move appearance down", modifier = Modifier.size(18.dp))
+                    Icon(Icons.Rounded.ArrowDownward, contentDescription = "Move appearance down", modifier = Modifier.size(18.dp))
                 }
                 IconButton(
                     onClick = onDelete,
                     modifier = Modifier.testTag("appearance_delete_$index")
                 ) {
-                    Icon(Icons.Default.DeleteOutline, contentDescription = "Remove appearance item", modifier = Modifier.size(18.dp))
+                    Icon(Icons.Rounded.DeleteOutline, contentDescription = "Remove appearance item", modifier = Modifier.size(18.dp))
                 }
             }
 
@@ -489,7 +489,7 @@ fun HslSplitToneAndClarityEditor(
                         .testTag("hsl_reset_all_btn"),
                     contentPadding = PaddingValues(horizontal = 10.dp)
                 ) {
-                    Icon(Icons.Default.RestartAlt, contentDescription = "Reset HSL and toning", modifier = Modifier.size(16.dp))
+                    Icon(Icons.Rounded.RestartAlt, contentDescription = "Reset HSL and toning", modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
                     Text("Reset", style = MaterialTheme.typography.labelSmall)
                 }
@@ -650,8 +650,8 @@ fun PenHandleModeFloatingDock(
     Surface(
         shape = RoundedCornerShape(22.dp),
         color = cs.surfaceContainerHigh,
-        border = BorderStroke(1.dp, cs.outlineVariant),
-        tonalElevation = 6.dp,
+        border = BorderStroke(0.5.dp, cs.outlineVariant),
+        tonalElevation = 0.dp,
         modifier = modifier.testTag("pen_handle_mode_dock")
     ) {
         Row(
@@ -678,7 +678,7 @@ fun PenHandleModeFloatingDock(
                     .testTag("pen_dock_done_btn"),
                 contentPadding = PaddingValues(horizontal = 12.dp)
             ) {
-                Icon(Icons.Default.Check, contentDescription = "Finish pen editing", modifier = Modifier.size(18.dp))
+                Icon(Icons.Rounded.Check, contentDescription = "Finish pen editing", modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(4.dp))
                 Text("Done", style = MaterialTheme.typography.labelMedium)
             }

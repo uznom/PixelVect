@@ -17,7 +17,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -76,9 +76,9 @@ fun FloatingSelectionActionBar(
         Surface(
             shape = RoundedCornerShape(999.dp),
             color = colorScheme.surfaceContainerHigh.copy(alpha = 0.96f),
-            border = BorderStroke(1.dp, colorScheme.outlineVariant),
-            shadowElevation = 6.dp,
-            tonalElevation = 6.dp
+            border = BorderStroke(0.5.dp, colorScheme.outlineVariant),
+            shadowElevation = 0.dp,
+            tonalElevation = 0.dp
         ) {
             Row(
                 modifier = Modifier
@@ -93,7 +93,7 @@ fun FloatingSelectionActionBar(
                         modifier = Modifier.size(48.dp).testTag("fab_edit_text")
                     ) {
                         Icon(
-                            Icons.Default.Edit,
+                            Icons.Rounded.Edit,
                             contentDescription = "Edit text",
                             tint = colorScheme.primary,
                             modifier = Modifier.size(20.dp)
@@ -105,7 +105,7 @@ fun FloatingSelectionActionBar(
                     modifier = Modifier.size(48.dp).testTag("fab_duplicate")
                 ) {
                     Icon(
-                        Icons.Default.ContentCopy,
+                        Icons.Rounded.ContentCopy,
                         contentDescription = "Duplicate selection",
                         tint = colorScheme.onSurface,
                         modifier = Modifier.size(20.dp)
@@ -116,7 +116,7 @@ fun FloatingSelectionActionBar(
                     modifier = Modifier.size(48.dp).testTag("fab_opacity")
                 ) {
                     Icon(
-                        Icons.Default.Opacity,
+                        Icons.Rounded.Opacity,
                         contentDescription = "Quick opacity",
                         tint = if (showOpacitySlider) colorScheme.primary else colorScheme.onSurface,
                         modifier = Modifier.size(20.dp)
@@ -128,7 +128,7 @@ fun FloatingSelectionActionBar(
                         modifier = Modifier.size(48.dp).testTag("fab_bring_forward")
                     ) {
                         Icon(
-                            Icons.Default.FlipToFront,
+                            Icons.Rounded.FlipToFront,
                             contentDescription = "Move forward",
                             tint = colorScheme.onSurface,
                             modifier = Modifier.size(20.dp)
@@ -139,7 +139,7 @@ fun FloatingSelectionActionBar(
                         modifier = Modifier.size(48.dp).testTag("fab_send_backward")
                     ) {
                         Icon(
-                            Icons.Default.FlipToBack,
+                            Icons.Rounded.FlipToBack,
                             contentDescription = "Move backward",
                             tint = colorScheme.onSurface,
                             modifier = Modifier.size(20.dp)
@@ -150,7 +150,7 @@ fun FloatingSelectionActionBar(
                         modifier = Modifier.size(48.dp).testTag("fab_toggle_lock")
                     ) {
                         Icon(
-                            if (primary.locked) Icons.Default.Lock else Icons.Default.LockOpen,
+                            if (primary.locked) Icons.Rounded.Lock else Icons.Rounded.LockOpen,
                             contentDescription = if (primary.locked) "Unlock layer" else "Lock layer",
                             tint = if (primary.locked) colorScheme.error else colorScheme.onSurface,
                             modifier = Modifier.size(20.dp)
@@ -163,7 +163,7 @@ fun FloatingSelectionActionBar(
                         modifier = Modifier.size(48.dp).testTag("fab_group")
                     ) {
                         Icon(
-                            Icons.Default.FolderCopy,
+                            Icons.Rounded.FolderCopy,
                             contentDescription = "Group layers",
                             tint = colorScheme.primary,
                             modifier = Modifier.size(20.dp)
@@ -175,7 +175,7 @@ fun FloatingSelectionActionBar(
                         modifier = Modifier.size(48.dp).testTag("fab_ungroup")
                     ) {
                         Icon(
-                            Icons.Default.Workspaces,
+                            Icons.Rounded.Workspaces,
                             contentDescription = "Ungroup layers",
                             tint = colorScheme.primary,
                             modifier = Modifier.size(20.dp)
@@ -187,7 +187,7 @@ fun FloatingSelectionActionBar(
                     modifier = Modifier.size(48.dp).testTag("fab_delete")
                 ) {
                     Icon(
-                        Icons.Default.DeleteOutline,
+                        Icons.Rounded.DeleteOutline,
                         contentDescription = "Delete selection",
                         tint = colorScheme.error,
                         modifier = Modifier.size(20.dp)
@@ -200,8 +200,9 @@ fun FloatingSelectionActionBar(
             Surface(
                 shape = RoundedCornerShape(14.dp),
                 color = colorScheme.surfaceContainerHigh.copy(alpha = 0.96f),
-                border = BorderStroke(1.dp, colorScheme.outlineVariant),
-                shadowElevation = 4.dp,
+                border = BorderStroke(0.5.dp, colorScheme.outlineVariant),
+                tonalElevation = 0.dp,
+                shadowElevation = 0.dp,
                 modifier = Modifier.width(210.dp).testTag("fab_opacity_popover")
             ) {
                 Row(
@@ -238,6 +239,7 @@ data class CommandPaletteAction(
     val shortcut: String = "",
     val icon: ImageVector,
     val keywords: String = "",
+    val hintReason: String? = null,
     val onExecute: () -> Unit
 )
 
@@ -268,9 +270,9 @@ fun CommandPaletteDialog(
     ) {
         Surface(
             shape = RoundedCornerShape(24.dp),
-            color = colorScheme.surfaceContainerHigh,
-            border = BorderStroke(1.dp, colorScheme.outlineVariant),
-            tonalElevation = 8.dp,
+            color = colorScheme.background,
+            border = BorderStroke(0.5.dp, colorScheme.outlineVariant),
+            tonalElevation = 0.dp,
             modifier = Modifier
                 .fillMaxWidth(0.92f)
                 .widthIn(max = 520.dp)
@@ -290,36 +292,47 @@ fun CommandPaletteDialog(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Icon(Icons.Default.Search, contentDescription = null, tint = colorScheme.primary)
+                        Icon(Icons.Rounded.Search, contentDescription = null, tint = colorScheme.primary)
                         Column {
                             Text("Command Palette", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                             Text(
-                                "Jump to any tool, action, or shortcut (Ctrl+K)",
+                                "Search tools, actions & studios",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = colorScheme.onSurfaceVariant
                             )
                         }
                     }
                     IconButton(onClick = onDismiss) {
-                        Icon(Icons.Default.Close, contentDescription = "Close Command Palette")
+                        Icon(Icons.Rounded.Close, contentDescription = "Close Command Palette")
                     }
                 }
 
                 OutlinedTextField(
                     value = query,
                     onValueChange = { query = it },
-                    placeholder = { Text("Type a command (e.g. QR, Dodge, Symmetry, Export)...") },
-                    leadingIcon = { Icon(Icons.Default.Terminal, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                    placeholder = { Text("Search commands...") },
+                    leadingIcon = { Icon(Icons.Rounded.Terminal, contentDescription = null, modifier = Modifier.size(18.dp)) },
                     trailingIcon = if (query.isNotEmpty()) {
                         {
                             IconButton(onClick = { query = "" }) {
-                                Icon(Icons.Default.Close, contentDescription = "Clear query", modifier = Modifier.size(16.dp))
+                                Icon(Icons.Rounded.Close, contentDescription = "Clear query", modifier = Modifier.size(16.dp))
                             }
                         }
                     } else null,
                     singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
+                    shape = CircleShape,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = colorScheme.surfaceVariant,
+                        unfocusedContainerColor = colorScheme.surfaceVariant,
+                        focusedBorderColor = colorScheme.primary.copy(alpha = 0.45f),
+                        unfocusedBorderColor = Color.Transparent
+                    ),
                     modifier = Modifier.fillMaxWidth().testTag("command_palette_search")
+                )
+
+                HorizontalDivider(
+                    thickness = 0.5.dp,
+                    color = colorScheme.outlineVariant
                 )
 
                 if (filtered.isEmpty()) {
@@ -344,8 +357,9 @@ fun CommandPaletteDialog(
                                     onDismiss()
                                     item.onExecute()
                                 },
-                                shape = RoundedCornerShape(12.dp),
-                                color = colorScheme.surfaceContainer,
+                                shape = RoundedCornerShape(10.dp),
+                                color = colorScheme.surfaceContainerLowest,
+                                border = BorderStroke(0.75.dp, colorScheme.outlineVariant.copy(alpha = 0.55f)),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .heightIn(min = 48.dp)
@@ -359,21 +373,23 @@ fun CommandPaletteDialog(
                                     Icon(
                                         imageVector = item.icon,
                                         contentDescription = null,
-                                        tint = colorScheme.primary,
+                                        tint = if (item.hintReason != null) colorScheme.onSurfaceVariant.copy(alpha = 0.55f) else colorScheme.primary,
                                         modifier = Modifier.size(19.dp)
                                     )
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
                                             text = item.title,
                                             style = MaterialTheme.typography.labelLarge,
-                                            color = colorScheme.onSurface,
+                                            color = if (item.hintReason != null) colorScheme.onSurface.copy(alpha = 0.58f) else colorScheme.onSurface,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
                                         Text(
-                                            text = item.category,
+                                            text = if (item.hintReason != null) "${item.category} • ${item.hintReason}" else item.category,
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = colorScheme.onSurfaceVariant
+                                            color = colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                     }
                                     if (item.shortcut.isNotEmpty()) {
@@ -453,8 +469,8 @@ fun VectorGeneratorsDialog(
         Surface(
             shape = RoundedCornerShape(24.dp),
             color = colorScheme.surfaceContainerHigh,
-            border = BorderStroke(1.dp, colorScheme.outlineVariant),
-            tonalElevation = 8.dp,
+            border = BorderStroke(0.5.dp, colorScheme.outlineVariant),
+            tonalElevation = 0.dp,
             modifier = Modifier
                 .fillMaxWidth(0.92f)
                 .widthIn(max = 520.dp)
@@ -479,7 +495,7 @@ fun VectorGeneratorsDialog(
                         )
                     }
                     IconButton(onClick = onDismiss) {
-                        Icon(Icons.Default.Close, contentDescription = "Close Vector Generators")
+                        Icon(Icons.Rounded.Close, contentDescription = "Close Vector Generators")
                     }
                 }
 
@@ -565,8 +581,9 @@ fun VectorGeneratorsDialog(
                             Surface(
                                 shape = RoundedCornerShape(14.dp),
                                 color = Color.White,
-                                border = BorderStroke(1.dp, colorScheme.outlineVariant),
-                                shadowElevation = 2.dp
+                                border = BorderStroke(0.5.dp, colorScheme.outlineVariant),
+                                tonalElevation = 0.dp,
+                                shadowElevation = 0.dp
                             ) {
                                 Canvas(
                                     modifier = Modifier
@@ -641,7 +658,7 @@ fun VectorGeneratorsDialog(
                                 .heightIn(min = 48.dp)
                                 .testTag("insert_qr_vector_btn")
                         ) {
-                            Icon(Icons.Default.QrCode2, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Icon(Icons.Rounded.QrCode2, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
                             Text("Insert Vector QR Code", fontWeight = FontWeight.Bold)
                         }
@@ -772,8 +789,8 @@ fun FontManagerDialog(
         Surface(
             shape = RoundedCornerShape(24.dp),
             color = colorScheme.surfaceContainerHigh,
-            border = BorderStroke(1.dp, colorScheme.outlineVariant),
-            tonalElevation = 8.dp,
+            border = BorderStroke(0.5.dp, colorScheme.outlineVariant),
+            tonalElevation = 0.dp,
             modifier = Modifier
                 .fillMaxWidth(0.92f)
                 .widthIn(max = 480.dp)
@@ -798,7 +815,7 @@ fun FontManagerDialog(
                         )
                     }
                     IconButton(onClick = onDismiss) {
-                        Icon(Icons.Default.Close, contentDescription = "Close Font Manager")
+                        Icon(Icons.Rounded.Close, contentDescription = "Close Font Manager")
                     }
                 }
 
@@ -809,7 +826,7 @@ fun FontManagerDialog(
                         .heightIn(min = 48.dp)
                         .testTag("import_custom_font_btn")
                 ) {
-                    Icon(Icons.Default.FileUpload, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Rounded.FileUpload, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
                     Text("Import Custom Font (.ttf / .otf)", fontWeight = FontWeight.Bold)
                 }
@@ -896,7 +913,7 @@ fun FontManagerDialog(
                                         modifier = Modifier.size(48.dp).testTag("delete_font_$fontName")
                                     ) {
                                         Icon(
-                                            Icons.Default.DeleteOutline,
+                                            Icons.Rounded.DeleteOutline,
                                             contentDescription = "Delete custom font",
                                             tint = colorScheme.error,
                                             modifier = Modifier.size(20.dp)
@@ -904,7 +921,7 @@ fun FontManagerDialog(
                                     }
                                 } else if (isActive) {
                                     Icon(
-                                        Icons.Default.CheckCircle,
+                                        Icons.Rounded.CheckCircle,
                                         contentDescription = "Selected font",
                                         tint = colorScheme.primary,
                                         modifier = Modifier.size(20.dp)

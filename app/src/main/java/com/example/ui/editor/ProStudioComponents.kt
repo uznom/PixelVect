@@ -14,7 +14,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -139,7 +139,7 @@ fun RepeatGeneratorDialog(
             shape = RoundedCornerShape(24.dp),
             color = colorScheme.surfaceContainerHigh,
             border = BorderStroke(1.dp, colorScheme.outlineVariant),
-            tonalElevation = 8.dp,
+            tonalElevation = 0.dp,
             modifier = Modifier
                 .fillMaxWidth()
                 .widthIn(max = 460.dp)
@@ -169,7 +169,7 @@ fun RepeatGeneratorDialog(
                         )
                     }
                     IconButton(onClick = onDismiss) {
-                        Icon(Icons.Default.Close, contentDescription = "Close Repeat Generator")
+                        Icon(Icons.Rounded.Close, contentDescription = "Close Repeat Generator")
                     }
                 }
 
@@ -265,7 +265,7 @@ fun RepeatGeneratorDialog(
                             .heightIn(min = 48.dp)
                             .testTag("repeat_generate_button")
                     ) {
-                        Icon(Icons.Default.AutoAwesomeMotion, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Rounded.AutoAwesomeMotion, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(6.dp))
                         Text("Generate")
                     }
@@ -292,7 +292,7 @@ fun VisualHistorySheet(
             shape = RoundedCornerShape(24.dp),
             color = colorScheme.surfaceContainerHigh,
             border = BorderStroke(1.dp, colorScheme.outlineVariant),
-            tonalElevation = 8.dp,
+            tonalElevation = 0.dp,
             modifier = Modifier
                 .fillMaxWidth()
                 .widthIn(max = 420.dp)
@@ -312,7 +312,7 @@ fun VisualHistorySheet(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Icon(Icons.Default.History, contentDescription = null, tint = colorScheme.primary)
+                        Icon(Icons.Rounded.History, contentDescription = null, tint = colorScheme.primary)
                         Column {
                             Text("History Timeline", style = MaterialTheme.typography.titleMedium)
                             Text(
@@ -323,7 +323,7 @@ fun VisualHistorySheet(
                         }
                     }
                     IconButton(onClick = onDismiss, modifier = Modifier.testTag("history_sheet_close")) {
-                        Icon(Icons.Default.Close, contentDescription = "Close History")
+                        Icon(Icons.Rounded.Close, contentDescription = "Close History")
                     }
                 }
 
@@ -405,7 +405,7 @@ fun VisualHistorySheet(
                                     }
                                     if (isActive) {
                                         Icon(
-                                            Icons.Default.CheckCircle,
+                                            Icons.Rounded.CheckCircle,
                                             contentDescription = "Current Step",
                                             tint = colorScheme.primary,
                                             modifier = Modifier.size(18.dp)
@@ -438,7 +438,7 @@ fun FloatingMaskBrushBar(
         shape = RoundedCornerShape(18.dp),
         color = colorScheme.surfaceContainerHigh.copy(alpha = 0.96f),
         border = BorderStroke(1.dp, colorScheme.primary.copy(alpha = 0.5f)),
-        tonalElevation = 8.dp,
+        tonalElevation = 0.dp,
         modifier = modifier
             .widthIn(max = 520.dp)
             .testTag("floating_mask_brush_bar")
@@ -456,14 +456,14 @@ fun FloatingMaskBrushBar(
                     selected = !restoreMode,
                     onClick = { onIntent(EditorIntent.SetMaskBrushRestoreMode(false)) },
                     label = { Text("Hide", style = MaterialTheme.typography.labelSmall) },
-                    leadingIcon = { Icon(Icons.Default.CleaningServices, contentDescription = null, modifier = Modifier.size(15.dp)) },
+                    leadingIcon = { Icon(Icons.Rounded.CleaningServices, contentDescription = null, modifier = Modifier.size(15.dp)) },
                     modifier = Modifier.testTag("mask_mode_hide")
                 )
                 FilterChip(
                     selected = restoreMode,
                     onClick = { onIntent(EditorIntent.SetMaskBrushRestoreMode(true)) },
                     label = { Text("Reveal", style = MaterialTheme.typography.labelSmall) },
-                    leadingIcon = { Icon(Icons.Default.Brush, contentDescription = null, modifier = Modifier.size(15.dp)) },
+                    leadingIcon = { Icon(Icons.Rounded.Brush, contentDescription = null, modifier = Modifier.size(15.dp)) },
                     modifier = Modifier.testTag("mask_mode_reveal")
                 )
                 Spacer(modifier = Modifier.weight(1f))
@@ -475,7 +475,7 @@ fun FloatingMaskBrushBar(
                             .testTag("mask_invert_button")
                     ) {
                         Icon(
-                            Icons.Default.InvertColors,
+                            Icons.Rounded.InvertColors,
                             contentDescription = "Invert Layer Mask",
                             tint = if (selectedLayer.maskInverted) colorScheme.primary else colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(20.dp)
@@ -488,7 +488,7 @@ fun FloatingMaskBrushBar(
                             .testTag("mask_toggle_visibility_button")
                     ) {
                         Icon(
-                            if (selectedLayer.maskEnabled) Icons.Default.Visibility else Icons.Default.VisibilityOff,
+                            if (selectedLayer.maskEnabled) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
                             contentDescription = "Toggle Mask Active",
                             tint = if (selectedLayer.maskEnabled) colorScheme.primary else colorScheme.error,
                             modifier = Modifier.size(20.dp)
@@ -501,7 +501,7 @@ fun FloatingMaskBrushBar(
                             .testTag("mask_clear_button")
                     ) {
                         Icon(
-                            Icons.Default.DeleteSweep,
+                            Icons.Rounded.DeleteSweep,
                             contentDescription = "Clear Layer Mask",
                             tint = colorScheme.error,
                             modifier = Modifier.size(20.dp)
@@ -511,7 +511,7 @@ fun FloatingMaskBrushBar(
                 FilledTonalButton(
                     onClick = { onIntent(EditorIntent.SetTool(ToolType.SELECT)) },
                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                    modifier = Modifier.heightIn(min = 36.dp)
+                    modifier = Modifier.heightIn(min = 48.dp)
                 ) {
                     Text("Done", style = MaterialTheme.typography.labelSmall)
                 }

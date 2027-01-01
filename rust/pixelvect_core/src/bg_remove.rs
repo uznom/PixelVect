@@ -193,7 +193,7 @@ pub fn remove_background_lab(
         .collect();
 
     // 2. Parallel chroma-weighted CIE Lab distance + luma guide extraction
-    let sens = sensitivity.clamp(0.10, 1.0);
+    let sens = if sensitivity.is_finite() { sensitivity.clamp(0.10, 1.0) } else { 0.5 };
     let base_thresh = 14.0 + sens * 48.0;
     let mut bg_candidate = vec![0_u8; n];
     let mut guide_luma = vec![0.0_f32; n];
@@ -259,7 +259,7 @@ pub fn remove_background_lab(
 
     // 3. BFS flood-fill from all 4 edges + user Remove (-) seeds
     let mut is_bg = vec![0_u8; n];
-    let mut queue = Vec::with_capacity(n / 2);
+    let mut queue = Vec::with_capacity((n / 8).max(64));
     let mut head = 0_usize;
 
     let enqueue = |i: usize, is_bg: &mut [u8], queue: &mut Vec<usize>| {
@@ -284,8 +284,8 @@ pub fn remove_background_lab(
     while head < queue.len() {
         let i = queue[head];
         head += 1;
-        let col_x = i % w;
         let row_y = i / w;
+        let col_x = i - row_y * w;
         if col_x > 0 {
             enqueue(i - 1, &mut is_bg, &mut queue);
         }
@@ -302,7 +302,7 @@ pub fn remove_background_lab(
 
     // 4. Edge-aware O(W*H) Guided Filter matting
     let fg_alpha: Vec<f32> = is_bg.iter().map(|&b| if b != 0 { 0.0 } else { 1.0 }).collect();
-    let f_rad = feather_px.round().clamp(0.0, 8.0) as usize;
+    let f_rad = if feather_px.is_finite() { feather_px.round().clamp(0.0, 8.0) as usize } else { 0 };
     let final_alpha = if f_rad > 0 && w >= 4 && h >= 4 {
         let mut refined = vec![0.0_f32; n];
         let radius = (f_rad * 2).clamp(2, 12);
@@ -316,7 +316,7 @@ pub fn remove_background_lab(
     };
 
     // 5. Parallel edge halo decontamination & ARGB pack
-    let decon = decontaminate.clamp(0.0, 1.0);
+    let decon = if decontaminate.is_finite() { decontaminate.clamp(0.0, 1.0) } else { 0.0 };
     out_pixels[..n]
         .par_iter_mut()
         .enumerate()

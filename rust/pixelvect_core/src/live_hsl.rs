@@ -106,8 +106,10 @@ pub fn apply_live_hsl_split_tone_clarity(
         return false;
     }
 
-    let do_split = split_strength.abs() > 0.005;
-    let do_clarity = clarity.abs() > 0.005 && w >= 3 && h >= 3;
+    let split_strength_safe = if split_strength.is_finite() { split_strength } else { 0.0 };
+    let clarity_safe = if clarity.is_finite() { clarity } else { 0.0 };
+    let do_split = split_strength_safe.abs() > 0.005;
+    let do_clarity = clarity_safe.abs() > 0.005 && w >= 3 && h >= 3;
     if !use_hsl && !do_split && !do_clarity {
         return true;
     }
@@ -127,9 +129,12 @@ pub fn apply_live_hsl_split_tone_clarity(
                 let width = HUE_WIDTHS[ch];
                 if dist < width {
                     let wt = 0.5 + 0.5 * (dist / width * std::f32::consts::PI).cos();
-                    dh += hue_shifts8[ch] * wt;
-                    ds += sat_shifts8[ch] * wt;
-                    dl += lum_shifts8[ch] * wt;
+                    let hs = if hue_shifts8[ch].is_finite() { hue_shifts8[ch] } else { 0.0 };
+                    let ss = if sat_shifts8[ch].is_finite() { sat_shifts8[ch] } else { 0.0 };
+                    let ls = if lum_shifts8[ch].is_finite() { lum_shifts8[ch] } else { 0.0 };
+                    dh += hs * wt;
+                    ds += ss * wt;
+                    dl += ls * wt;
                 }
             }
             d_hue_lut[deg] = dh;
@@ -138,15 +143,17 @@ pub fn apply_live_hsl_split_tone_clarity(
         }
     }
 
-    let bal = split_balance.clamp(-1.0, 1.0) * 0.35;
+    let safe_bal = if split_balance.is_finite() { split_balance } else { 0.0 };
+    let bal = safe_bal.clamp(-1.0, 1.0) * 0.35;
     let pivot = (0.5 - bal).clamp(0.15, 0.85);
-    let ss = split_strength.clamp(0.0, 1.0);
-    let sr_t = shadow_tint_rgb[0].clamp(0.0, 1.0);
-    let sg_t = shadow_tint_rgb[1].clamp(0.0, 1.0);
-    let sb_t = shadow_tint_rgb[2].clamp(0.0, 1.0);
-    let hr_t = highlight_tint_rgb[0].clamp(0.0, 1.0);
-    let hg_t = highlight_tint_rgb[1].clamp(0.0, 1.0);
-    let hb_t = highlight_tint_rgb[2].clamp(0.0, 1.0);
+    let ss = split_strength_safe.clamp(0.0, 1.0);
+    let san01 = |v: f32| if v.is_finite() { v.clamp(0.0, 1.0) } else { 0.0 };
+    let sr_t = san01(shadow_tint_rgb[0]);
+    let sg_t = san01(shadow_tint_rgb[1]);
+    let sb_t = san01(shadow_tint_rgb[2]);
+    let hr_t = san01(highlight_tint_rgb[0]);
+    let hg_t = san01(highlight_tint_rgb[1]);
+    let hb_t = san01(highlight_tint_rgb[2]);
 
     if use_hsl || do_split {
         pixels[..total].par_chunks_mut(4096).for_each(|chunk| {
@@ -206,7 +213,7 @@ pub fn apply_live_hsl_split_tone_clarity(
     if do_clarity {
         let src = pixels[..total].to_vec();
         let src_ref: &[i32] = &src;
-        let amt = clarity.clamp(-1.0, 1.0) * 0.85;
+        let amt = clarity_safe.clamp(-1.0, 1.0) * 0.85;
         pixels[..total]
             .par_chunks_mut(w)
             .enumerate()
@@ -229,17 +236,23 @@ pub fn apply_live_hsl_split_tone_clarity(
                     let lum = 0.299 * r + 0.587 * g + 0.114 * b;
 
                     let mut blur_l = 0.0_f32;
+                    let mut a_sum = 0.0_f32;
                     for &ri in &[row_m1, row_0, row_p1] {
-                        for dx in -1_isize..=1 {
-                            let nb = src_ref[(ri as isize + x as isize + dx) as usize] as u32;
-                            let nr = ((nb >> 16) & 0xFF) as f32;
-                            let ng = ((nb >> 8) & 0xFF) as f32;
-                            let nb_c = (nb & 0xFF) as f32;
-                            blur_l += 0.299 * nr + 0.587 * ng + 0.114 * nb_c;
+                        let base = ri + x - 1;
+                        for dx in 0..3_usize {
+                            let nb = src_ref[base + dx] as u32;
+                            let na = ((nb >> 24) & 0xFF) as f32;
+                            if na > 0.0 {
+                                let nr = ((nb >> 16) & 0xFF) as f32;
+                                let ng = ((nb >> 8) & 0xFF) as f32;
+                                let nb_c = (nb & 0xFF) as f32;
+                                blur_l += (0.299 * nr + 0.587 * ng + 0.114 * nb_c) * na;
+                                a_sum += na;
+                            }
                         }
                     }
-                    blur_l *= 1.0 / 9.0;
-                    let hp = lum - blur_l;
+                    let avg_l = if a_sum > 0.0 { blur_l / a_sum } else { lum };
+                    let hp = lum - avg_l;
                     let norm_l = lum * (1.0 / 255.0);
                     let midtone_mask = (4.0 * norm_l * (1.0 - norm_l)).clamp(0.0, 1.0);
                     let delta = hp * amt * midtone_mask;

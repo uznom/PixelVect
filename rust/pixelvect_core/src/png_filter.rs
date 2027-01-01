@@ -71,7 +71,11 @@ pub fn filter_png_strip_adaptive(
     }
 
     // 1. Convert strip ARGB -> contiguous RGBA (NEON 16-px swizzle when CMYK soft-proof disabled)
-    let mut rgba_strip = vec![0_u8; row_bytes * height];
+    let strip_bytes = match row_bytes.checked_mul(height) {
+        Some(v) => v,
+        None => return false,
+    };
+    let mut rgba_strip = vec![0_u8; strip_bytes];
     rgba_strip
         .par_chunks_mut(row_bytes)
         .enumerate()

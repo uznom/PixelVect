@@ -14,7 +14,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         CustomBrushEntity::class,
         CustomPatternEntity::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = false
 )
 abstract class PixelVectDatabase : RoomDatabase() {
@@ -90,6 +90,12 @@ abstract class PixelVectDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `custom_brushes` ADD COLUMN `strokeSmoothing` REAL NOT NULL DEFAULT 0.55")
+            }
+        }
+
         fun getDatabase(context: Context): PixelVectDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -97,7 +103,7 @@ abstract class PixelVectDatabase : RoomDatabase() {
                     PixelVectDatabase::class.java,
                     "pixelvect_database"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                     .fallbackToDestructiveMigration(false)
                     .build()
                 INSTANCE = instance

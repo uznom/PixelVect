@@ -1,6 +1,6 @@
 [package]
 name = "pixelvect_core"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 description = "Parallel Rust native image, 3D SDF PBR, GIF quantization, and vectorizer kernels for PixelVect Studio"
 
@@ -17,4 +17,6 @@ opt-level = 3
 lto = "fat"
 codegen-units = 1
 strip = true
-panic = "abort"
+# Must remain "unwind" so std::panic::catch_unwind at every JNI boundary and
+# android_bitmap lock guard prevents instant SIGABRT on unexpected panics.
+panic = "unwind"

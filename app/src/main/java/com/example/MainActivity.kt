@@ -21,8 +21,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ExitToApp
-import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.automirrored.rounded.ExitToApp
+import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -50,7 +50,7 @@ import com.example.ui.editor.EditorScreen
 import com.example.ui.editor.EditorViewModel
 import com.example.ui.editor.EditorViewModelFactory
 import com.example.ui.editor.ProjectBrowserPanel
-import com.example.ui.editor.SettingsDialog
+import com.example.ui.hyperos.HyperOSSettingsScreen
 import com.example.ui.editor.decodePvectArchive
 import com.example.ui.editor.parseSvgToLayers
 import com.example.ui.theme.MyApplicationTheme
@@ -98,9 +98,22 @@ class MainActivity : ComponentActivity() {
                     var showWelcomeSettingsDialog by remember { mutableStateOf(false) }
                     var showExitCanvasDialog by remember { mutableStateOf(false) }
                     var showExitAppDialog by remember { mutableStateOf(false) }
+                    var pendingUpdateInfo by remember { mutableStateOf<com.example.ui.editor.AppUpdateInfo?>(null) }
 
                     var fontFilesCount by remember { mutableStateOf(0) }
                     var fontScanTrigger by remember { mutableStateOf(0) }
+
+                    LaunchedEffect(Unit) {
+                        if (com.example.ui.editor.AppUpdater.shouldAutoCheckNow(context)) {
+                            val result = com.example.ui.editor.AppUpdater.checkForUpdates(context)
+                            if (result is com.example.ui.editor.UpdateCheckState.UpdateAvailable) {
+                                val dismissed = com.example.ui.editor.AppUpdater.getDismissedTag(context)
+                                if (result.info.tagName != dismissed) {
+                                    pendingUpdateInfo = result.info
+                                }
+                            }
+                        }
+                    }
 
                     LaunchedEffect(fontScanTrigger, state.showProjectList) {
                         val fontDir = File(context.filesDir, "fonts")
@@ -330,7 +343,7 @@ class MainActivity : ComponentActivity() {
                             modifier = Modifier.testTag("exit_canvas_confirmation_dialog"),
                             icon = {
                                 Icon(
-                                    imageVector = Icons.Default.Warning,
+                                    imageVector = Icons.Rounded.Warning,
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.tertiary
                                 )
@@ -385,7 +398,7 @@ class MainActivity : ComponentActivity() {
                             modifier = Modifier.testTag("exit_app_confirmation_dialog"),
                             icon = {
                                 Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.ExitToApp,
+                                    imageVector = Icons.AutoMirrored.Rounded.ExitToApp,
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.error
                                 )
@@ -500,14 +513,28 @@ class MainActivity : ComponentActivity() {
                                 )
 
                                 if (showWelcomeSettingsDialog) {
-                                    SettingsDialog(
-                                        state = state,
-                                        onDismiss = { showWelcomeSettingsDialog = false },
-                                        onIntent = { viewModel.handleIntent(it) },
-                                        onImportFontsClick = { welcomeFontFolderLauncher.launch(null) },
-                                        onImportSingleFontClick = { welcomeSingleFontLauncher.launch(arrayOf("*/*")) },
-                                        fontFilesCount = fontFilesCount
-                                    )
+                                    val isDarkSettings = when (state.themeMode) {
+                                        "DARK" -> true
+                                        "LIGHT" -> false
+                                        else -> androidx.compose.foundation.isSystemInDarkTheme()
+                                    }
+                                    androidx.compose.ui.window.Dialog(
+                                        onDismissRequest = { showWelcomeSettingsDialog = false },
+                                        properties = androidx.compose.ui.window.DialogProperties(
+                                            usePlatformDefaultWidth = false,
+                                            decorFitsSystemWindows = false
+                                        )
+                                    ) {
+                                        HyperOSSettingsScreen(
+                                            onBack = { showWelcomeSettingsDialog = false },
+                                            darkTheme = isDarkSettings,
+                                            editorState = state,
+                                            onIntent = { viewModel.handleIntent(it) },
+                                            onImportFontsClick = { welcomeFontFolderLauncher.launch(null) },
+                                            onImportSingleFontClick = { welcomeSingleFontLauncher.launch(arrayOf("*/*")) },
+                                            fontFilesCount = fontFilesCount
+                                        )
+                                    }
                                 }
                             }
                         } else {
@@ -517,6 +544,17 @@ class MainActivity : ComponentActivity() {
                                     onBack = { showExitCanvasDialog = true }
                                 )
                             }
+                        }
+
+                        pendingUpdateInfo?.let { info ->
+                            com.example.ui.editor.UpdateAvailableDialog(
+                                info = info,
+                                onDismiss = { pendingUpdateInfo = null },
+                                onSkipVersion = {
+                                    com.example.ui.editor.AppUpdater.dismissTag(context, info.tagName)
+                                    pendingUpdateInfo = null
+                                }
+                            )
                         }
                     }
                 }

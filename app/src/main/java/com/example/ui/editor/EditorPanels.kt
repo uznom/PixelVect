@@ -18,11 +18,11 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.zIndex
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.AlignHorizontalLeft
-import androidx.compose.material.icons.automirrored.filled.AlignHorizontalRight
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.automirrored.filled.CallMerge
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.automirrored.rounded.AlignHorizontalLeft
+import androidx.compose.material.icons.automirrored.rounded.AlignHorizontalRight
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.automirrored.rounded.CallMerge
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.ui.graphics.Path as ComposePath
 import androidx.compose.ui.graphics.drawscope.Stroke as ComposeStroke
 import androidx.compose.material3.*
@@ -79,6 +79,7 @@ fun LayersPanel(
     onLiveBooleanGroup: (com.example.data.model.LiveBooleanOperation) -> Unit = {},
     moreToolsExpanded: Boolean? = null,
     onMoreToolsExpandedChange: ((Boolean) -> Unit)? = null,
+    showHeader: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     val colorScheme = MaterialTheme.colorScheme
@@ -128,22 +129,100 @@ fun LayersPanel(
 
     Column(
         modifier = modifier
-            .padding(12.dp)
+            .padding(horizontal = 12.dp, vertical = if (showHeader) 12.dp else 6.dp)
             .testTag("layers_panel")
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(bottom = 6.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "Layers",
-                    style = MaterialTheme.typography.titleSmall,
-                    color = colorScheme.primary
-                )
+        if (showHeader) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 6.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Layers",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = colorScheme.primary
+                    )
+                    Text(
+                        text = "${topLevelLayers.size}/${layers.size} layers",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontFamily = MonoFontFamily,
+                        color = colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    val isSearchOrFilterActive = showSearchAndFilters || searchQuery.isNotEmpty() || typeFilter != "ALL"
+                    FilledTonalIconButton(
+                        onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            showSearchAndFilters = !showSearchAndFilters
+                        },
+                        colors = IconButtonDefaults.filledTonalIconButtonColors(
+                            containerColor = if (isSearchOrFilterActive) colorScheme.primaryContainer else colorScheme.surfaceContainerHighest,
+                            contentColor = if (isSearchOrFilterActive) colorScheme.onPrimaryContainer else colorScheme.onSurfaceVariant
+                        ),
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("layers_search_filter_toggle")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Search,
+                            contentDescription = "Toggle Layer Search & Filters",
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                    FilledTonalIconButton(
+                        onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onAddAdjustmentLayer()
+                        },
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("add_adjustment_layer_btn")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Tune,
+                            contentDescription = "Add Adjustment Layer",
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                    FilterChip(
+                        selected = multiSelectMode,
+                        onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            multiSelectMode = !multiSelectMode
+                        },
+                        label = { Text("Multi", style = MaterialTheme.typography.labelSmall) },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = if (multiSelectMode) Icons.Rounded.CheckBox else Icons.Rounded.Checklist,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        },
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("layers_multiselect_toggle")
+                    )
+                }
+            }
+        } else {
+            // Compact utility row when parent sheet already provides the Layers title & + Adj
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 4.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Text(
                     text = "${topLevelLayers.size}/${layers.size} layers",
                     style = MaterialTheme.typography.labelSmall,
@@ -152,64 +231,49 @@ fun LayersPanel(
                     maxLines = 1,
                     softWrap = false
                 )
-            }
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                val isSearchOrFilterActive = showSearchAndFilters || searchQuery.isNotEmpty() || typeFilter != "ALL"
-                FilledTonalIconButton(
-                    onClick = {
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        showSearchAndFilters = !showSearchAndFilters
-                    },
-                    colors = IconButtonDefaults.filledTonalIconButtonColors(
-                        containerColor = if (isSearchOrFilterActive) colorScheme.primaryContainer else colorScheme.surfaceContainerHighest,
-                        contentColor = if (isSearchOrFilterActive) colorScheme.onPrimaryContainer else colorScheme.onSurfaceVariant
-                    ),
-                    modifier = Modifier
-                        .size(40.dp)
-                        .testTag("layers_search_filter_toggle")
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.Search,
-                        contentDescription = "Toggle Layer Search & Filters",
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-                FilledTonalIconButton(
-                    onClick = {
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onAddAdjustmentLayer()
-                    },
-                    modifier = Modifier
-                        .size(40.dp)
-                        .testTag("add_adjustment_layer_btn")
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Tune,
-                        contentDescription = "Add Adjustment Layer",
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-                FilterChip(
-                    selected = multiSelectMode,
-                    onClick = {
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        multiSelectMode = !multiSelectMode
-                    },
-                    label = { Text("Multi", style = MaterialTheme.typography.labelSmall) },
-                    leadingIcon = {
+                    val isSearchOrFilterActive = showSearchAndFilters || searchQuery.isNotEmpty() || typeFilter != "ALL"
+                    FilledTonalIconButton(
+                        onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            showSearchAndFilters = !showSearchAndFilters
+                        },
+                        colors = IconButtonDefaults.filledTonalIconButtonColors(
+                            containerColor = if (isSearchOrFilterActive) colorScheme.primaryContainer else colorScheme.surfaceContainerHighest,
+                            contentColor = if (isSearchOrFilterActive) colorScheme.onPrimaryContainer else colorScheme.onSurfaceVariant
+                        ),
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("layers_search_filter_toggle")
+                    ) {
                         Icon(
-                            imageVector = if (multiSelectMode) Icons.Default.CheckBox else Icons.Default.Checklist,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp)
+                            imageVector = Icons.Rounded.Search,
+                            contentDescription = "Toggle Layer Search & Filters",
+                            modifier = Modifier.size(18.dp)
                         )
-                    },
-                    modifier = Modifier
-                        .heightIn(min = 40.dp)
-                        .testTag("layers_multiselect_toggle")
-                )
+                    }
+                    FilterChip(
+                        selected = multiSelectMode,
+                        onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            multiSelectMode = !multiSelectMode
+                        },
+                        label = { Text("Multi", style = MaterialTheme.typography.labelSmall) },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = if (multiSelectMode) Icons.Rounded.CheckBox else Icons.Rounded.Checklist,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        },
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("layers_multiselect_toggle")
+                    )
+                }
             }
         }
 
@@ -223,11 +287,11 @@ fun LayersPanel(
                     onValueChange = onSearchQueryChange,
                     singleLine = true,
                     placeholder = { Text("Search layers...", style = MaterialTheme.typography.labelSmall) },
-                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(16.dp)) },
                     trailingIcon = if (searchQuery.isNotEmpty()) {
                         {
-                            IconButton(onClick = { onSearchQueryChange("") }, modifier = Modifier.size(36.dp)) {
-                                Icon(Icons.Default.Close, contentDescription = "Clear search", modifier = Modifier.size(16.dp))
+                            IconButton(onClick = { onSearchQueryChange("") }, modifier = Modifier.size(48.dp)) {
+                                Icon(Icons.Rounded.Close, contentDescription = "Clear search", modifier = Modifier.size(16.dp))
                             }
                         }
                     } else null,
@@ -382,7 +446,7 @@ fun LayersPanel(
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Default.SubdirectoryArrowRight,
+                                        imageVector = Icons.Rounded.SubdirectoryArrowRight,
                                         contentDescription = null,
                                         tint = colorScheme.onSurfaceVariant,
                                         modifier = Modifier.size(12.dp)
@@ -428,7 +492,7 @@ fun LayersPanel(
                         .testTag("layer_step_up"),
                     contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp)
                 ) {
-                    Icon(Icons.Default.KeyboardArrowUp, contentDescription = "Move Layer Up", modifier = Modifier.size(16.dp))
+                    Icon(Icons.Rounded.KeyboardArrowUp, contentDescription = "Move Layer Up", modifier = Modifier.size(16.dp))
                 }
                 FilledTonalButton(
                     onClick = { onMoveStep(selectedSingleLayer.id, false) },
@@ -438,7 +502,7 @@ fun LayersPanel(
                         .testTag("layer_step_down"),
                     contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp)
                 ) {
-                    Icon(Icons.Default.KeyboardArrowDown, contentDescription = "Move Layer Down", modifier = Modifier.size(16.dp))
+                    Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "Move Layer Down", modifier = Modifier.size(16.dp))
                 }
                 FilledTonalButton(
                     onClick = { onArrange(selectedSingleLayer.id, LayerArrange.BACK) },
@@ -489,7 +553,7 @@ fun LayersPanel(
                         .padding(top = 6.dp)
                         .testTag("layers_ungroup_button")
                 ) {
-                    Icon(Icons.Default.Workspaces, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Icon(Icons.Rounded.Workspaces, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(6.dp))
                     Text("Ungroup", style = MaterialTheme.typography.labelMedium)
                 }
@@ -515,7 +579,7 @@ fun LayersPanel(
                         .testTag("layers_group_button"),
                     contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp)
                 ) {
-                    Icon(Icons.Default.FolderCopy, contentDescription = null, modifier = Modifier.size(15.dp))
+                    Icon(Icons.Rounded.FolderCopy, contentDescription = null, modifier = Modifier.size(15.dp))
                     Spacer(modifier = Modifier.width(4.dp))
                     Text("Group", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                 }
@@ -531,7 +595,7 @@ fun LayersPanel(
                         .testTag("layers_merge_button"),
                     contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp)
                 ) {
-                    Icon(Icons.AutoMirrored.Filled.CallMerge, contentDescription = null, modifier = Modifier.size(15.dp))
+                    Icon(Icons.AutoMirrored.Rounded.CallMerge, contentDescription = null, modifier = Modifier.size(15.dp))
                     Spacer(modifier = Modifier.width(4.dp))
                     Text("Merge", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                 }
@@ -547,7 +611,7 @@ fun LayersPanel(
                         .testTag("layers_flatten_button"),
                     contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp)
                 ) {
-                    Icon(Icons.Default.LayersClear, contentDescription = null, modifier = Modifier.size(15.dp))
+                    Icon(Icons.Rounded.LayersClear, contentDescription = null, modifier = Modifier.size(15.dp))
                     Spacer(modifier = Modifier.width(4.dp))
                     Text("Flatten", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                 }
@@ -572,7 +636,7 @@ fun LayersPanel(
                     },
                     contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
                     modifier = Modifier
-                        .heightIn(min = 32.dp)
+                        .heightIn(min = 48.dp)
                         .testTag("layers_more_multiselect_toggle")
                 ) {
                     Text(
@@ -581,7 +645,7 @@ fun LayersPanel(
                         color = colorScheme.primary
                     )
                     Icon(
-                        imageVector = if (showMoreMultiSelectTools) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                        imageVector = if (showMoreMultiSelectTools) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
                         contentDescription = null,
                         modifier = Modifier.size(14.dp)
                     )
@@ -604,7 +668,7 @@ fun LayersPanel(
                         shape = shape,
                         modifier = Modifier
                             .weight(1f)
-                            .heightIn(min = 34.dp)
+                            .heightIn(min = 48.dp)
                             .testTag("layers_boolean_${opCode.lowercase()}"),
                         contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp)
                     ) {
@@ -620,12 +684,12 @@ fun LayersPanel(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(bottom = 6.dp)
-                            .heightIn(min = 34.dp)
+                            .heightIn(min = 48.dp)
                             .testTag("layers_make_clipping_mask_btn"),
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.Default.SubdirectoryArrowRight,
+                            imageVector = Icons.Rounded.SubdirectoryArrowRight,
                             contentDescription = null,
                             modifier = Modifier.size(15.dp)
                         )
@@ -663,7 +727,7 @@ fun LayersPanel(
                                 shape = shape,
                                 modifier = Modifier
                                     .weight(1f)
-                                    .heightIn(min = 34.dp)
+                                    .heightIn(min = 48.dp)
                                     .testTag("layers_live_boolean_${liveOp.name.lowercase()}"),
                                 contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp)
                             ) {
@@ -684,12 +748,12 @@ fun LayersPanel(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         val alignItems = listOf(
-                            Triple(Icons.AutoMirrored.Filled.AlignHorizontalLeft, "Align Left", LayerAlignment.LEFT),
-                            Triple(Icons.Default.AlignHorizontalCenter, "Align Center H", LayerAlignment.CENTER_H),
-                            Triple(Icons.AutoMirrored.Filled.AlignHorizontalRight, "Align Right", LayerAlignment.RIGHT),
-                            Triple(Icons.Default.AlignVerticalTop, "Align Top", LayerAlignment.TOP),
-                            Triple(Icons.Default.AlignVerticalCenter, "Align Middle V", LayerAlignment.MIDDLE_V),
-                            Triple(Icons.Default.AlignVerticalBottom, "Align Bottom", LayerAlignment.BOTTOM)
+                            Triple(Icons.AutoMirrored.Rounded.AlignHorizontalLeft, "Align Left", LayerAlignment.LEFT),
+                            Triple(Icons.Rounded.AlignHorizontalCenter, "Align Center H", LayerAlignment.CENTER_H),
+                            Triple(Icons.AutoMirrored.Rounded.AlignHorizontalRight, "Align Right", LayerAlignment.RIGHT),
+                            Triple(Icons.Rounded.AlignVerticalTop, "Align Top", LayerAlignment.TOP),
+                            Triple(Icons.Rounded.AlignVerticalCenter, "Align Middle V", LayerAlignment.MIDDLE_V),
+                            Triple(Icons.Rounded.AlignVerticalBottom, "Align Bottom", LayerAlignment.BOTTOM)
                         )
                         alignItems.forEach { (icon, desc, align) ->
                             FilledTonalIconButton(
@@ -747,14 +811,19 @@ fun LayersPanel(
 
     renamingLayer?.let { target ->
         var draft by remember(target.id) { mutableStateOf(target.name) }
+        val hc = com.example.ui.theme.LocalHyperColors.current
         AlertDialog(
             onDismissRequest = { renamingLayer = null },
-            title = { Text("Rename Layer") },
+            containerColor = hc.cardSurface,
+            tonalElevation = 0.dp,
+            shape = RoundedCornerShape(24.dp),
+            title = { Text("Rename Layer", fontWeight = FontWeight.SemiBold, color = hc.primaryText) },
             text = {
                 OutlinedTextField(
                     value = draft,
                     onValueChange = { draft = it },
                     singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
                     label = { Text("Layer Name") },
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -764,11 +833,17 @@ fun LayersPanel(
                     onClick = {
                         onRenameLayer(target.id, draft)
                         renamingLayer = null
-                    }
-                ) { Text("Save") }
+                    },
+                    shape = androidx.compose.foundation.shape.CircleShape,
+                    colors = ButtonDefaults.buttonColors(containerColor = hc.primaryAccent, contentColor = Color.White),
+                    elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp, 0.dp, 0.dp, 0.dp)
+                ) { Text("Save", fontWeight = FontWeight.SemiBold) }
             },
             dismissButton = {
-                TextButton(onClick = { renamingLayer = null }) { Text("Cancel") }
+                TextButton(
+                    onClick = { renamingLayer = null },
+                    shape = androidx.compose.foundation.shape.CircleShape
+                ) { Text("Cancel", color = hc.secondaryText) }
             }
         )
     }
@@ -802,17 +877,18 @@ private fun LayerRowItem(
 ) {
     val colorScheme = MaterialTheme.colorScheme
     val haptics = LocalHapticFeedback.current
+    val layerHc = com.example.ui.theme.LocalHyperColors.current
     val cardBg = when {
-        isDropTargetGroup -> colorScheme.tertiaryContainer
-        isSelected -> colorScheme.primaryContainer
-        else -> colorScheme.surfaceContainer
+        isDropTargetGroup -> colorScheme.tertiaryContainer.copy(alpha = 0.35f)
+        isSelected -> layerHc.primaryAccent.copy(alpha = if (layerHc.isDark) 0.20f else 0.10f)
+        else -> layerHc.cardSurface
     }
-    val textCol = if (isSelected) colorScheme.onPrimaryContainer else colorScheme.onSurface
+    val textCol = if (isSelected) layerHc.primaryAccent else layerHc.primaryText
     val strokeCol = when {
         isDropTargetGroup -> colorScheme.tertiary
-        isDragging -> colorScheme.primary
-        isSelected -> colorScheme.primary
-        else -> Color.Transparent
+        isDragging -> layerHc.primaryAccent
+        isSelected -> layerHc.primaryAccent.copy(alpha = 0.55f)
+        else -> layerHc.divider
     }
     var showMenu by remember { mutableStateOf(false) }
 
@@ -824,8 +900,8 @@ private fun LayerRowItem(
             .zIndex(if (isDragging) 10f else 0f)
             .graphicsLayer {
                 translationY = dragTranslationY
-                shadowElevation = if (isDragging) 12f else 0f
-                alpha = if (isDragging) 0.92f else 1f
+                shadowElevation = 0f
+                alpha = if (isDragging) 0.90f else 1f
             }
             .clip(MaterialTheme.shapes.small)
             .background(cardBg)
@@ -840,7 +916,7 @@ private fun LayerRowItem(
     ) {
         if (layer.clipToBelow) {
             Icon(
-                imageVector = Icons.Default.SubdirectoryArrowRight,
+                imageVector = Icons.Rounded.SubdirectoryArrowRight,
                 contentDescription = "Clipped to layer below",
                 tint = colorScheme.primary,
                 modifier = Modifier
@@ -867,7 +943,7 @@ private fun LayerRowItem(
             contentAlignment = Alignment.Center
         ) {
             Icon(
-                imageVector = Icons.Default.DragHandle,
+                imageVector = Icons.Rounded.DragHandle,
                 contentDescription = "Drag to reorder layer",
                 tint = if (isDragging) colorScheme.primary else colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
                 modifier = Modifier.size(16.dp)
@@ -914,7 +990,7 @@ private fun LayerRowItem(
             when {
                 layer.type == LayerType.ADJUSTMENT -> {
                     Icon(
-                        imageVector = Icons.Default.Tune,
+                        imageVector = Icons.Rounded.Tune,
                         contentDescription = null,
                         tint = colorScheme.onTertiaryContainer,
                         modifier = Modifier.size(13.dp)
@@ -922,7 +998,7 @@ private fun LayerRowItem(
                 }
                 layer.isGroup || layer.type == LayerType.GROUP -> {
                     Icon(
-                        imageVector = Icons.Default.Layers,
+                        imageVector = Icons.Rounded.Layers,
                         contentDescription = null,
                         tint = if (layer.fillColor != 0) Color.White else colorScheme.onSecondaryContainer,
                         modifier = Modifier.size(13.dp)
@@ -981,7 +1057,7 @@ private fun LayerRowItem(
             modifier = Modifier.size(40.dp)
         ) {
             Icon(
-                imageVector = if (layer.visible) Icons.Default.Visibility else Icons.Default.VisibilityOff,
+                imageVector = if (layer.visible) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
                 contentDescription = "Toggle visibility",
                 tint = if (layer.visible) colorScheme.primary else colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(18.dp)
@@ -996,7 +1072,7 @@ private fun LayerRowItem(
             modifier = Modifier.size(40.dp)
         ) {
             Icon(
-                imageVector = if (layer.locked) Icons.Default.Lock else Icons.Default.LockOpen,
+                imageVector = if (layer.locked) Icons.Rounded.Lock else Icons.Rounded.LockOpen,
                 contentDescription = "Toggle lock",
                 tint = if (layer.locked) colorScheme.error else colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(18.dp)
@@ -1014,13 +1090,22 @@ private fun LayerRowItem(
                     .testTag("layer_menu_${layer.id}")
             ) {
                 Icon(
-                    imageVector = Icons.Default.MoreVert,
+                    imageVector = Icons.Rounded.MoreVert,
                     contentDescription = "Layer options",
                     tint = colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(18.dp)
                 )
             }
-            DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
+            val menuHc = com.example.ui.theme.LocalHyperColors.current
+            DropdownMenu(
+                expanded = showMenu,
+                onDismissRequest = { showMenu = false },
+                containerColor = menuHc.cardSurface,
+                tonalElevation = 0.dp,
+                shadowElevation = 0.dp,
+                shape = RoundedCornerShape(20.dp),
+                border = BorderStroke(0.5.dp, menuHc.divider)
+            ) {
                 // Color-Coded Layer Tag Picker Row
                 Row(
                     modifier = Modifier
@@ -1059,7 +1144,7 @@ private fun LayerRowItem(
                             contentAlignment = Alignment.Center
                         ) {
                             if (col == 0) {
-                                Icon(Icons.Default.Close, contentDescription = "No Tag", modifier = Modifier.size(11.dp))
+                                Icon(Icons.Rounded.Close, contentDescription = "No Tag", modifier = Modifier.size(11.dp))
                             }
                         }
                     }
@@ -1067,49 +1152,49 @@ private fun LayerRowItem(
                 HorizontalDivider()
                 DropdownMenuItem(
                     text = { Text("Rename") },
-                    leadingIcon = { Icon(Icons.Default.DriveFileRenameOutline, contentDescription = null) },
+                    leadingIcon = { Icon(Icons.Rounded.DriveFileRenameOutline, contentDescription = null) },
                     onClick = { showMenu = false; onRenameClick() }
                 )
                 DropdownMenuItem(
                     text = { Text("Move Up") },
-                    leadingIcon = { Icon(Icons.Default.KeyboardArrowUp, contentDescription = null) },
+                    leadingIcon = { Icon(Icons.Rounded.KeyboardArrowUp, contentDescription = null) },
                     onClick = { showMenu = false; onMoveUp() }
                 )
                 DropdownMenuItem(
                     text = { Text("Move Down") },
-                    leadingIcon = { Icon(Icons.Default.KeyboardArrowDown, contentDescription = null) },
+                    leadingIcon = { Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = null) },
                     onClick = { showMenu = false; onMoveDown() }
                 )
                 DropdownMenuItem(
                     text = { Text("Bring to Front") },
-                    leadingIcon = { Icon(Icons.Default.FlipToFront, contentDescription = null) },
+                    leadingIcon = { Icon(Icons.Rounded.FlipToFront, contentDescription = null) },
                     onClick = { showMenu = false; onBringFront() }
                 )
                 DropdownMenuItem(
                     text = { Text("Send to Back") },
-                    leadingIcon = { Icon(Icons.Default.FlipToBack, contentDescription = null) },
+                    leadingIcon = { Icon(Icons.Rounded.FlipToBack, contentDescription = null) },
                     onClick = { showMenu = false; onSendBack() }
                 )
                 DropdownMenuItem(
                     text = { Text(if (layer.clipToBelow) "Release Clip to Layer Below" else "Clip to Layer Below (↳)") },
-                    leadingIcon = { Icon(Icons.Default.SubdirectoryArrowRight, contentDescription = null) },
+                    leadingIcon = { Icon(Icons.Rounded.SubdirectoryArrowRight, contentDescription = null) },
                     onClick = { showMenu = false; onToggleClipToBelow() }
                 )
                 DropdownMenuItem(
                     text = { Text(if (layer.isClippingMask) "Disable Clipping Mask" else "Use as Clipping Mask") },
-                    leadingIcon = { Icon(Icons.Default.CropFree, contentDescription = null) },
+                    leadingIcon = { Icon(Icons.Rounded.CropFree, contentDescription = null) },
                     onClick = { showMenu = false; onToggleClippingMask() }
                 )
                 if (layer.isGroup || layer.type == LayerType.GROUP) {
                     DropdownMenuItem(
                         text = { Text("Ungroup") },
-                        leadingIcon = { Icon(Icons.Default.Workspaces, contentDescription = null) },
+                        leadingIcon = { Icon(Icons.Rounded.Workspaces, contentDescription = null) },
                         onClick = { showMenu = false; onUngroup() }
                     )
                 }
                 DropdownMenuItem(
                     text = { Text("Delete", color = colorScheme.error) },
-                    leadingIcon = { Icon(Icons.Default.DeleteOutline, contentDescription = null, tint = colorScheme.error) },
+                    leadingIcon = { Icon(Icons.Rounded.DeleteOutline, contentDescription = null, tint = colorScheme.error) },
                     onClick = { showMenu = false; onDelete() }
                 )
             }
@@ -1131,8 +1216,8 @@ fun ShapeSelectorPopover(
         Surface(
             color = colorScheme.surfaceContainerHigh,
             shape = MaterialTheme.shapes.extraLarge,
-            border = BorderStroke(1.dp, colorScheme.outlineVariant),
-            tonalElevation = 6.dp,
+            border = BorderStroke(0.5.dp, colorScheme.outlineVariant),
+            tonalElevation = 0.dp,
             modifier = Modifier
                 .fillMaxWidth(0.90f)
                 .widthIn(max = 500.dp)
@@ -1160,27 +1245,27 @@ fun ShapeSelectorPopover(
                         )
                     }
                     IconButton(onClick = onDismiss) {
-                        Icon(Icons.Default.Close, contentDescription = "Close shapes")
+                        Icon(Icons.Rounded.Close, contentDescription = "Close shapes")
                     }
                 }
 
                 Spacer(modifier = Modifier.height(14.dp))
 
                 val shapes = listOf<Triple<LayerType, ImageVector, String>>(
-                    Triple(LayerType.RECTANGLE, Icons.Default.Rectangle, "Rectangle"),
-                    Triple(LayerType.CIRCLE, Icons.Default.Circle, "Circle"),
-                    Triple(LayerType.TRIANGLE, Icons.Default.ChangeHistory, "Triangle"),
-                    Triple(LayerType.POLYGON, Icons.Default.Hexagon, "Polygon"),
-                    Triple(LayerType.STAR, Icons.Default.Star, "Star"),
-                    Triple(LayerType.COG, Icons.Default.Settings, "Cog"),
-                    Triple(LayerType.CLOUD, Icons.Default.Cloud, "Cloud"),
-                    Triple(LayerType.DONUT, Icons.Default.DonutLarge, "Donut"),
-                    Triple(LayerType.ARROW, Icons.AutoMirrored.Filled.ArrowForward, "Arrow"),
-                    Triple(LayerType.HEART, Icons.Default.Favorite, "Heart"),
-                    Triple(LayerType.CALLOUT, Icons.Default.ChatBubbleOutline, "Callout"),
-                    Triple(LayerType.CROSS, Icons.Default.Add, "Cross"),
-                    Triple(LayerType.SHIELD, Icons.Default.Shield, "Shield"),
-                    Triple(LayerType.ISOMETRIC_CUBE, Icons.Default.ViewInAr, "3D Cube")
+                    Triple(LayerType.RECTANGLE, Icons.Rounded.Rectangle, "Rectangle"),
+                    Triple(LayerType.CIRCLE, Icons.Rounded.Circle, "Circle"),
+                    Triple(LayerType.TRIANGLE, Icons.Rounded.ChangeHistory, "Triangle"),
+                    Triple(LayerType.POLYGON, Icons.Rounded.Hexagon, "Polygon"),
+                    Triple(LayerType.STAR, Icons.Rounded.Star, "Star"),
+                    Triple(LayerType.COG, Icons.Rounded.Settings, "Cog"),
+                    Triple(LayerType.CLOUD, Icons.Rounded.Cloud, "Cloud"),
+                    Triple(LayerType.DONUT, Icons.Rounded.DonutLarge, "Donut"),
+                    Triple(LayerType.ARROW, Icons.AutoMirrored.Rounded.ArrowForward, "Arrow"),
+                    Triple(LayerType.HEART, Icons.Rounded.Favorite, "Heart"),
+                    Triple(LayerType.CALLOUT, Icons.Rounded.ChatBubbleOutline, "Callout"),
+                    Triple(LayerType.CROSS, Icons.Rounded.Add, "Cross"),
+                    Triple(LayerType.SHIELD, Icons.Rounded.Shield, "Shield"),
+                    Triple(LayerType.ISOMETRIC_CUBE, Icons.Rounded.ViewInAr, "3D Cube")
                 )
 
                 val rows = shapes.chunked(3)
@@ -1258,8 +1343,8 @@ fun InsertMediaDialog(
         Surface(
             color = colorScheme.surfaceContainerHigh,
             shape = MaterialTheme.shapes.extraLarge,
-            border = BorderStroke(1.dp, colorScheme.outlineVariant),
-            tonalElevation = 6.dp,
+            border = BorderStroke(0.5.dp, colorScheme.outlineVariant),
+            tonalElevation = 0.dp,
             modifier = Modifier
                 .fillMaxWidth(0.90f)
                 .widthIn(max = 480.dp)
@@ -1282,14 +1367,14 @@ fun InsertMediaDialog(
                         modifier = Modifier.weight(1f)
                     )
                     IconButton(onClick = onDismiss) {
-                        Icon(Icons.Default.Close, contentDescription = "Close media menu")
+                        Icon(Icons.Rounded.Close, contentDescription = "Close media menu")
                     }
                 }
 
                 MediaInsertOptionCard(
                     title = "QR Code & Vector Callouts",
                     subtitle = "Offline Reed-Solomon QR generator, speech bubbles, arrows & ribbons",
-                    icon = Icons.Default.QrCode2,
+                    icon = Icons.Rounded.QrCode2,
                     containerColor = colorScheme.tertiaryContainer,
                     contentColor = colorScheme.onTertiaryContainer,
                     onClick = onOpenVectorGenerators,
@@ -1298,7 +1383,7 @@ fun InsertMediaDialog(
                 MediaInsertOptionCard(
                     title = "Import SVG Vector File",
                     subtitle = "Parse local .svg shapes, paths, and text into editable layers",
-                    icon = Icons.Default.Code,
+                    icon = Icons.Rounded.Code,
                     containerColor = colorScheme.secondaryContainer,
                     contentColor = colorScheme.onSecondaryContainer,
                     onClick = onImportSvg,
@@ -1307,7 +1392,7 @@ fun InsertMediaDialog(
                 MediaInsertOptionCard(
                     title = "Import Photo Layer",
                     subtitle = "Pick an image with natural aspect ratio & zero storage permissions",
-                    icon = Icons.Default.AddPhotoAlternate,
+                    icon = Icons.Rounded.AddPhotoAlternate,
                     containerColor = colorScheme.surfaceContainerHighest,
                     contentColor = colorScheme.onSurface,
                     onClick = onImportPhoto,
@@ -1316,7 +1401,7 @@ fun InsertMediaDialog(
                 MediaInsertOptionCard(
                     title = "Capture Photo from Camera",
                     subtitle = "Snap a photo directly into your canvas with zero camera permissions",
-                    icon = Icons.Default.PhotoCamera,
+                    icon = Icons.Rounded.PhotoCamera,
                     containerColor = colorScheme.primaryContainer,
                     contentColor = colorScheme.onPrimaryContainer,
                     onClick = onCaptureCamera,
@@ -1325,7 +1410,7 @@ fun InsertMediaDialog(
                 MediaInsertOptionCard(
                     title = "Vectorize Image into Canvas",
                     subtitle = "Trace photos into crisp multi-layer low-poly or vector paths",
-                    icon = Icons.Default.AutoFixHigh,
+                    icon = Icons.Rounded.AutoFixHigh,
                     containerColor = colorScheme.tertiaryContainer,
                     contentColor = colorScheme.onTertiaryContainer,
                     onClick = onLaunchVectorizer,
@@ -1364,7 +1449,7 @@ private fun MediaInsertOptionCard(
                 Text(text = title, style = MaterialTheme.typography.titleSmall, color = contentColor)
                 Text(text = subtitle, style = MaterialTheme.typography.bodySmall, color = contentColor.copy(alpha = 0.8f))
             }
-            Icon(Icons.Default.ChevronRight, contentDescription = null, tint = contentColor)
+            Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = contentColor)
         }
     }
 }
@@ -1381,10 +1466,13 @@ fun QuickTextEditDialog(
     var draftItalic by remember(layer.id) { mutableStateOf(layer.isItalic) }
     var draftAlign by remember(layer.id) { mutableStateOf(layer.textAlignment) }
 
+    val dialogHc = com.example.ui.theme.LocalHyperColors.current
     AlertDialog(
         onDismissRequest = onDismiss,
-        shape = MaterialTheme.shapes.extraLarge,
-        title = { Text("Edit Text Layer") },
+        containerColor = dialogHc.cardSurface,
+        tonalElevation = 0.dp,
+        shape = RoundedCornerShape(24.dp),
+        title = { Text("Edit Text Layer", fontWeight = FontWeight.SemiBold, color = dialogHc.primaryText) },
         text = {
             Column(
                 modifier = Modifier
@@ -1415,14 +1503,28 @@ fun QuickTextEditDialog(
                         modifier = Modifier.weight(1f)
                     )
                 }
-                Text(
-                    text = "Font Size: ${draftSize.roundToInt()}sp",
-                    style = MaterialTheme.typography.labelMedium
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Font Size: ${draftSize.roundToInt()}sp",
+                        style = MaterialTheme.typography.labelMedium,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Box(modifier = Modifier.width(88.dp)) {
+                        InspectorNumberInput(
+                            value = draftSize,
+                            onValueChange = { if (it >= 1f) draftSize = it },
+                            modifier = Modifier.testTag("quick_text_size_dialog_input")
+                        )
+                    }
+                }
                 StudioSlider(
-                    value = draftSize,
-                    onValueChange = { draftSize = it },
-                    valueRange = 10f..180f
+                    value = draftSize.coerceIn(1f, maxOf(500f, draftSize * 1.5f)),
+                    onValueChange = { draftSize = it.coerceAtLeast(1f) },
+                    valueRange = 1f..maxOf(500f, draftSize * 1.5f)
                 )
                 ExpressiveConnectedToggleGroup(
                     options = listOf(TextAlignment.LEFT, TextAlignment.CENTER, TextAlignment.RIGHT),

@@ -135,6 +135,7 @@ fun PixelVectCanvas(
     selectedFreeformPinIndex: Int = 0,
     gizmo3DActive: Boolean = false,
     pathHandleMode: PathHandleMode = PathHandleMode.SMOOTH,
+    hideFloatingOverlays: Boolean = false,
     onDoubleTapText: (DesignLayer) -> Unit = {},
     onIntent: (EditorIntent) -> Unit,
     modifier: Modifier = Modifier
@@ -2581,7 +2582,7 @@ fun PixelVectCanvas(
                                         smoothing = drawCfg.smoothing,
                                         closed = finalLayer.pathClosed
                                     )
-                                    smoothedPts.mapIndexed { idx, (px, py) ->
+                                    val rawSmoothedNodes = smoothedPts.mapIndexed { idx, (px, py) ->
                                         val frac = if (smoothedPts.size > 1) idx.toFloat() / (smoothedPts.size - 1) else 0f
                                         val origIdx = (frac * (primaryCopy.size - 1)).roundToInt().coerceIn(0, primaryCopy.lastIndex)
                                         PathShapeNode(
@@ -2593,6 +2594,12 @@ fun PixelVectCanvas(
                                             pressure = primaryCopy[origIdx].pressure
                                         )
                                     }
+                                    val bezierTension = (0.16f + drawCfg.smoothing * 0.14f).coerceIn(0.16f, 0.30f)
+                                    com.example.ui.editor.smoothPathNodes(
+                                        nodes = rawSmoothedNodes,
+                                        closed = finalLayer.pathClosed,
+                                        tension = bezierTension
+                                    )
                                 } else primaryCopy
                                 val mirroredFinal = SymmetryDrawingEngine.buildSymmetricCompoundNodes(
                                     primaryNodes = smoothedPrimary.ifEmpty { finalLayer.pathNodes },
@@ -3135,11 +3142,14 @@ fun PixelVectCanvas(
             } else {
                 activeSelectedLayer?.intertwineZones.orEmpty()
             }
+            val showFullZoneOverlay = currentIntertwineInputMode != IntertwineInputMode.OFF
             for (zone in allWeaveZones) {
-                val clipPath = EnvelopeWarpAndPerspectiveEngine.buildIntertwineZoneClipPath(zone)
-                nativeCanvas.drawPath(clipPath, zoneFillPaint)
-                nativeCanvas.drawPath(clipPath, zoneStrokePaint)
-                val badgeR = 8f / currentZoom.coerceAtLeast(0.1f)
+                if (showFullZoneOverlay) {
+                    val clipPath = EnvelopeWarpAndPerspectiveEngine.buildIntertwineZoneClipPath(zone)
+                    nativeCanvas.drawPath(clipPath, zoneFillPaint)
+                    nativeCanvas.drawPath(clipPath, zoneStrokePaint)
+                }
+                val badgeR = (if (showFullZoneOverlay) 8f else 5f) / currentZoom.coerceAtLeast(0.1f)
                 nativeCanvas.drawCircle(zone.centerX, zone.centerY, badgeR, zoneBadgeFillPaint)
                 nativeCanvas.drawCircle(zone.centerX, zone.centerY, badgeR, zoneBadgeBorderPaint)
             }
@@ -4191,8 +4201,8 @@ fun PixelVectCanvas(
         Surface(
             shape = RoundedCornerShape(20.dp),
             color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.96f),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-            tonalElevation = 4.dp,
+            border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
+            tonalElevation = 0.dp,
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .padding(top = if (showRulers) 34.dp else 10.dp)
@@ -4267,7 +4277,8 @@ fun PixelVectCanvas(
     val selectedTopLayers = remember(layers, selectedIds) {
         layers.filter { it.id in selectedIds && it.groupId == null }
     }
-    val showFloatingActionBar = activeTool == ToolType.SELECT &&
+    val showFloatingActionBar = !hideFloatingOverlays &&
+        activeTool == ToolType.SELECT &&
         !isPointerDown &&
         !multiArtboardOverviewMode &&
         !perspectiveEditMode &&

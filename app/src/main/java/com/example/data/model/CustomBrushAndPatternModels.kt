@@ -21,7 +21,8 @@ enum class SeamlessPatternLayout(val label: String) {
     GRID("Grid"),
     BRICK("Brick"),
     HALF_DROP("Half-Drop"),
-    HEX("Hex")
+    HEX("Hex"),
+    MIRROR("Mirror 2x2")
 }
 
 /**
@@ -48,6 +49,7 @@ data class CustomBrushPreset(
     val strokeWidth: Float = 16f,
     val pressureSizeSensitivity: Float = 0.65f,
     val pressureOpacitySensitivity: Float = 0f,
+    val strokeSmoothing: Float = 0.55f,
     val createdAt: Long = System.currentTimeMillis()
 ) {
     fun applyToLayer(layer: DesignLayer, overrideStrokeWidth: Boolean = false): DesignLayer {
@@ -111,6 +113,7 @@ data class CustomBrushPreset(
         put("strokeWidth", strokeWidth.toDouble())
         put("pressureSizeSensitivity", pressureSizeSensitivity.toDouble())
         put("pressureOpacitySensitivity", pressureOpacitySensitivity.toDouble())
+        put("strokeSmoothing", strokeSmoothing.coerceIn(0f, 1f).toDouble())
         put("createdAt", createdAt)
     }
 
@@ -143,6 +146,7 @@ data class CustomBrushPreset(
                 strokeWidth = obj.optDouble("strokeWidth", 16.0).toFloat().coerceIn(4f, 96f),
                 pressureSizeSensitivity = obj.optDouble("pressureSizeSensitivity", 0.65).toFloat().coerceIn(0f, 1f),
                 pressureOpacitySensitivity = obj.optDouble("pressureOpacitySensitivity", 0.0).toFloat().coerceIn(0f, 1f),
+                strokeSmoothing = obj.optDouble("strokeSmoothing", 0.55).toFloat().coerceIn(0f, 1f),
                 createdAt = obj.optLong("createdAt", System.currentTimeMillis())
             )
         }
@@ -299,6 +303,11 @@ data class CustomPatternPreset(
         return copy(tileLayersJson = encodePatternTileLayersJson(rotated))
     }
 
+    /**
+     * Clears all layers inside the pattern tile so users can start fresh.
+     */
+    fun clearTileLayers(): CustomPatternPreset = copy(tileLayersJson = "[]")
+
     companion object {
         fun fromJson(obj: JSONObject): CustomPatternPreset = CustomPatternPreset(
             id = obj.optString("id", "").ifBlank { UUID.randomUUID().toString() },
@@ -380,7 +389,7 @@ data class CustomPatternPreset(
                     width = (layer.width * fitScale).coerceAtLeast(8f),
                     height = (layer.height * fitScale).coerceAtLeast(8f),
                     strokeWidth = (layer.strokeWidth * fitScale).coerceAtLeast(if (layer.strokeWidth > 0f) 1f else 0f),
-                    textSize = (layer.textSize * fitScale).coerceIn(8f, 120f),
+                    textSize = (layer.textSize * fitScale).coerceAtLeast(1f),
                     pathNodes = scaledNodes
                 ).updateProStyle {
                     // Prevent recursive nested pattern fills inside pattern tiles

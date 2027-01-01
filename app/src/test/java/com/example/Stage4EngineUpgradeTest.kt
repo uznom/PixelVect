@@ -27,7 +27,7 @@ import com.example.ui.canvas.StudioMemoryPool
 import com.example.ui.canvas.StudioMicroBenchmark
 import com.example.ui.canvas.StylusInputPipeline
 import com.example.ui.editor.EditorState
-import com.example.ui.editor.SettingsDialog
+import com.example.ui.hyperos.HyperOSSettingsScreen
 import com.example.ui.editor.UndoRedoManager
 import com.example.ui.theme.MyApplicationTheme
 import org.junit.Assert.assertEquals
@@ -250,15 +250,18 @@ class Stage4EngineUpgradeTest {
 
         composeRule.setContent {
             MyApplicationTheme {
-                SettingsDialog(
-                    state = EditorState(),
-                    onDismiss = {},
+                HyperOSSettingsScreen(
+                    onBack = {},
+                    darkTheme = false,
+                    editorState = EditorState(),
                     onIntent = {},
                     onImportFontsClick = {}
                 )
             }
         }
 
+        composeRule.onNodeWithTag("hyper_nav_tab_engine").performClick()
+        composeRule.waitForIdle()
         composeRule.onNodeWithTag("settings_run_benchmark_button").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("settings_run_benchmark_button").performClick()
         composeRule.waitUntil(timeoutMillis = 5_000L) {

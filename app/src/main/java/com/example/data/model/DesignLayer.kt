@@ -248,7 +248,8 @@ data class LayerOverlayAndMatteConfig(
     val filterAngle: Float = 45f,
     val aberrationShiftPx: Float = 8f,
     val proStyle: LayerProWarpAndStyleConfig = LayerProWarpAndStyleConfig(),
-    val shapeParams: ShapeParamConfig = ShapeParamConfig()
+    val shapeParams: ShapeParamConfig = ShapeParamConfig(),
+    val snapseed: SnapseedLayerConfig = SnapseedLayerConfig()
 )
 
 @Immutable
@@ -591,6 +592,9 @@ data class DesignLayer(
     val aberrationShiftPx: Float get() = overlayAndMatte.aberrationShiftPx
     val proStyle: LayerProWarpAndStyleConfig get() = overlayAndMatte.proStyle
     val shapeParams: ShapeParamConfig get() = overlayAndMatte.shapeParams
+    val snapseed: SnapseedLayerConfig get() = overlayAndMatte.snapseed
+    fun withSnapseed(next: SnapseedLayerConfig): DesignLayer =
+        copy(overlayAndMatte = overlayAndMatte.copy(snapseed = next))
     val isParametricShape: Boolean
         get() = type in setOf(
             LayerType.RECTANGLE, LayerType.CIRCLE, LayerType.TRIANGLE, LayerType.POLYGON,
@@ -637,6 +641,9 @@ data class DesignLayer(
     val appearanceStack: List<AppearanceStackEntry> get() = overlayAndMatte.proStyle.appearanceStack
     val livePathEffect: LivePathEffectConfig get() = overlayAndMatte.proStyle.livePathEffect
     val liveHslTone: LiveHslAndToneConfig get() = overlayAndMatte.proStyle.liveHslTone
+    val noiseType: NoiseType get() = overlayAndMatte.proStyle.noiseType
+    val noiseScale: Float get() = overlayAndMatte.proStyle.noiseScale
+    val noiseMonochrome: Boolean get() = overlayAndMatte.proStyle.noiseMonochrome
     val vectorBrushPressureOpacity: Float get() = overlayAndMatte.proStyle.vectorBrushPressureOpacity
     val customBrushId: String? get() = overlayAndMatte.proStyle.customBrushId
     val puppetPins: List<PuppetWarpPin> get() = overlayAndMatte.proStyle.puppetPins
@@ -1127,6 +1134,7 @@ data class DesignLayer(
         if (kotlin.math.abs(aberrationShiftPx - 8f) > 0.01f) obj.put("aberrationShiftPx", aberrationShiftPx.toDouble())
         if (!proStyle.isDefault()) obj.put("proStyle", proStyle.toJson())
         if (!shapeParams.isDefault()) obj.put("shapeParams", shapeParams.toJson())
+        if (!snapseed.isDefault()) obj.put("snapseed", snapseed.toJson())
 
         return obj
     }
@@ -1536,7 +1544,8 @@ data class DesignLayer(
                     filterAngle = obj.optDouble("filterAngle", 45.0).toFloat().coerceIn(0f, 180f),
                     aberrationShiftPx = obj.optDouble("aberrationShiftPx", 8.0).toFloat().coerceIn(0f, 40f),
                     proStyle = LayerProWarpAndStyleConfig.fromJson(obj.optJSONObject("proStyle")),
-                    shapeParams = ShapeParamConfig.fromJson(obj.optJSONObject("shapeParams"))
+                    shapeParams = ShapeParamConfig.fromJson(obj.optJSONObject("shapeParams")),
+                    snapseed = SnapseedLayerConfig.fromJson(obj.optJSONObject("snapseed"))
                 )
             )
         }

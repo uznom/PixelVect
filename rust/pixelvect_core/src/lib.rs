@@ -284,6 +284,12 @@ pub extern "system" fn Java_com_example_nativecore_NativePixelVectBridge_nativeQ
             Some(v) => v,
             None => return false,
         };
+        if !check_arr_len!(env, &pixels, n)
+            || !check_arr_len!(env, &palette_rgb, 256)
+            || !check_arr_len!(env, &out_indices, n)
+        {
+            return false;
+        }
         let mut px_buf = vec![0_i32; n];
         let mut pal_buf = [0_i32; 256];
         let mut out_buf = vec![0_i8; n];
@@ -317,6 +323,9 @@ pub extern "system" fn Java_com_example_nativecore_NativePixelVectBridge_nativeB
             Ok(v) if v > 0 => v as usize,
             _ => return false,
         };
+        if !check_arr_len!(env, &out_palette_768, 768) {
+            return false;
+        }
         let mut px_buf = vec![0_i32; len];
         if env.get_int_array_region(&packed_pixels, 0, &mut px_buf).is_err() {
             return false;
@@ -386,6 +395,9 @@ pub extern "system" fn Java_com_example_nativecore_NativePixelVectBridge_nativeA
             Some(v) => v,
             None => return false,
         };
+        if !check_arr_len!(env, &pixels, n) || !check_arr_len!(env, &out_pixels, n) {
+            return false;
+        }
         let mut px_buf = vec![0_i32; n];
         let mut out_buf = vec![0_i32; n];
 
@@ -486,6 +498,13 @@ pub extern "system" fn Java_com_example_nativecore_NativePixelVectBridge_nativeR
             Some(v) => v,
             None => return false,
         };
+        if !check_arr_len!(env, &pixels, n)
+            || !check_arr_len!(env, &keep_mask, n)
+            || !check_arr_len!(env, &remove_mask, n)
+            || !check_arr_len!(env, &out_pixels, n)
+        {
+            return false;
+        }
         let mut px_buf = vec![0_i32; n];
         let mut keep_i8 = vec![0_i8; n];
         let mut rem_i8 = vec![0_i8; n];
@@ -497,8 +516,10 @@ pub extern "system" fn Java_com_example_nativecore_NativePixelVectBridge_nativeR
         {
             return false;
         }
-        let keep_u8: Vec<u8> = keep_i8.into_iter().map(|v| v as u8).collect();
-        let rem_u8: Vec<u8> = rem_i8.into_iter().map(|v| v as u8).collect();
+        let keep_u8: &[u8] =
+            unsafe { std::slice::from_raw_parts(keep_i8.as_ptr() as *const u8, keep_i8.len()) };
+        let rem_u8: &[u8] =
+            unsafe { std::slice::from_raw_parts(rem_i8.as_ptr() as *const u8, rem_i8.len()) };
 
         if !bg_remove::remove_background_lab(
             &px_buf,
@@ -507,8 +528,8 @@ pub extern "system" fn Java_com_example_nativecore_NativePixelVectBridge_nativeR
             sensitivity,
             feather_px,
             decontaminate,
-            &keep_u8,
-            &rem_u8,
+            keep_u8,
+            rem_u8,
             &mut out_buf,
         ) {
             return false;
@@ -633,6 +654,9 @@ pub extern "system" fn Java_com_example_nativecore_NativePixelVectBridge_nativeT
             Some(v) => v,
             None => return std::ptr::null_mut(),
         };
+        if !check_arr_len!(env, &labels, n) {
+            return std::ptr::null_mut();
+        }
         let mut lbl_buf = vec![0_i32; n];
         if env.get_int_array_region(&labels, 0, &mut lbl_buf).is_err() {
             return std::ptr::null_mut();
@@ -683,6 +707,9 @@ pub extern "system" fn Java_com_example_nativecore_NativePixelVectBridge_nativeB
             Some(v) if v > 0 => v,
             _ => return 0,
         };
+        if !check_arr_len!(env, &pixels, n) || !check_arr_len!(env, &out_pixels, n) {
+            return 0;
+        }
         let mut src = vec![0_i32; n];
         if env.get_int_array_region(&pixels, 0, &mut src).is_err() {
             return 0;
@@ -750,6 +777,9 @@ pub extern "system" fn Java_com_example_nativecore_NativePixelVectBridge_nativeT
             Some(v) if v > 0 => v,
             _ => return std::ptr::null_mut(),
         };
+        if !check_arr_len!(env, &labels, n) {
+            return std::ptr::null_mut();
+        }
         let mut lbl_buf = vec![0_i32; n];
         if env.get_int_array_region(&labels, 0, &mut lbl_buf).is_err() {
             return std::ptr::null_mut();
@@ -901,6 +931,9 @@ pub extern "system" fn Java_com_example_nativecore_NativePixelVectBridge_nativeM
             Some(v) => v,
             None => return -1,
         };
+        if !check_arr_len!(env, &pixels, n) || !check_arr_len!(env, &out_mask, n) {
+            return -1;
+        }
         let mut px_buf = vec![0_i32; n];
         if env.get_int_array_region(&pixels, 0, &mut px_buf).is_err() {
             return -1;
@@ -952,10 +985,16 @@ pub extern "system" fn Java_com_example_nativecore_NativePixelVectBridge_nativeF
             Some(v) => v,
             None => return false,
         };
-        let out_len = match (row_bytes + 1).checked_mul(hu) {
+        let out_len = match row_bytes.checked_add(1).and_then(|s| s.checked_mul(hu)) {
             Some(v) => v,
             None => return false,
         };
+        if !check_arr_len!(env, &pixels, n)
+            || !check_arr_len!(env, &prev_row_rgba_inout, row_bytes)
+            || !check_arr_len!(env, &out_filtered, out_len)
+        {
+            return false;
+        }
         let mut px_buf = vec![0_i32; n];
         let mut prev_i8 = vec![0_i8; row_bytes];
         if env.get_int_array_region(&pixels, 0, &mut px_buf).is_err()
@@ -965,23 +1004,24 @@ pub extern "system" fn Java_com_example_nativecore_NativePixelVectBridge_nativeF
         {
             return false;
         }
-        let mut prev_u8: Vec<u8> = prev_i8.into_iter().map(|v| v as u8).collect();
+        let prev_u8: &mut [u8] =
+            unsafe { std::slice::from_raw_parts_mut(prev_i8.as_mut_ptr() as *mut u8, prev_i8.len()) };
         let mut out_u8 = vec![0_u8; out_len];
         if !png_filter::filter_png_strip_adaptive(
             &px_buf,
             wu,
             hu,
             cmyk_soft_proof != 0,
-            &mut prev_u8,
+            prev_u8,
             &mut out_u8,
         ) {
             return false;
         }
-        let prev_back: Vec<i8> = prev_u8.into_iter().map(|v| v as i8).collect();
-        let out_i8: Vec<i8> = out_u8.into_iter().map(|v| v as i8).collect();
-        env.set_byte_array_region(&prev_row_rgba_inout, 0, &prev_back)
+        let out_i8: &[i8] =
+            unsafe { std::slice::from_raw_parts(out_u8.as_ptr() as *const i8, out_u8.len()) };
+        env.set_byte_array_region(&prev_row_rgba_inout, 0, &prev_i8)
             .is_ok()
-            && env.set_byte_array_region(&out_filtered, 0, &out_i8).is_ok()
+            && env.set_byte_array_region(&out_filtered, 0, out_i8).is_ok()
     }))
     .unwrap_or(false);
 
@@ -1010,6 +1050,9 @@ pub extern "system" fn Java_com_example_nativecore_NativePixelVectBridge_nativeA
             return false;
         }
         let n = count as usize;
+        if !check_arr_len!(env, &pixels, n) {
+            return false;
+        }
         let mut px_buf = vec![0_i32; n];
         if env.get_int_array_region(&pixels, 0, &mut px_buf).is_err() {
             return false;
@@ -1018,16 +1061,27 @@ pub extern "system" fn Java_com_example_nativecore_NativePixelVectBridge_nativeA
         let mut r_lut = [0_i32; 256];
         let mut g_lut = [0_i32; 256];
         let mut b_lut = [0_i32; 256];
-        if use_curves != 0
-            && (env.get_int_array_region(&master_lut, 0, &mut m_lut).is_err()
+        if use_curves != 0 {
+            if !check_arr_len!(env, &master_lut, 256)
+                || !check_arr_len!(env, &red_lut, 256)
+                || !check_arr_len!(env, &green_lut, 256)
+                || !check_arr_len!(env, &blue_lut, 256)
+            {
+                return false;
+            }
+            if env.get_int_array_region(&master_lut, 0, &mut m_lut).is_err()
                 || env.get_int_array_region(&red_lut, 0, &mut r_lut).is_err()
                 || env.get_int_array_region(&green_lut, 0, &mut g_lut).is_err()
-                || env.get_int_array_region(&blue_lut, 0, &mut b_lut).is_err())
-        {
-            return false;
+                || env.get_int_array_region(&blue_lut, 0, &mut b_lut).is_err()
+            {
+                return false;
+            }
         }
         let mut bal = [0.0_f32; 9];
-        if use_balance != 0 && env.get_float_array_region(&balance_9, 0, &mut bal).is_err() {
+        if use_balance != 0
+            && (!check_arr_len!(env, &balance_9, 9)
+                || env.get_float_array_region(&balance_9, 0, &mut bal).is_err())
+        {
             return false;
         }
         if !color_matte::apply_color_grading_in_place(
@@ -1067,6 +1121,9 @@ pub extern "system" fn Java_com_example_nativecore_NativePixelVectBridge_nativeC
             Ok(v) if v > 0 => v as usize,
             _ => return false,
         };
+        if !check_arr_len!(env, &base_pixels, n) || !check_arr_len!(env, &clip_pixels, n) {
+            return false;
+        }
         let mut base_buf = vec![0_i32; n];
         let mut clip_buf = vec![0_i32; n];
         let mut out_buf = vec![0_i32; n];
@@ -1112,6 +1169,12 @@ pub extern "system" fn Java_com_example_nativecore_NativePixelVectBridge_nativeR
             Ok(v) if v > 0 => v as usize,
             _ => return false,
         };
+        if !check_arr_len!(env, &us, pt_count)
+            || !check_arr_len!(env, &vs, pt_count)
+            || !check_arr_len!(env, &out_pixels, n)
+        {
+            return false;
+        }
         let mut u_buf = vec![0.0_f32; pt_count];
         let mut v_buf = vec![0.0_f32; pt_count];
         let mut c_buf = vec![0_i32; pt_count];
@@ -1242,8 +1305,18 @@ pub extern "system" fn Java_com_example_nativecore_NativePixelVectBridge_nativeD
             Some(v) => v,
             None => return false,
         };
-        let mut orig = vec![0.0_f32; pin_count * 2];
-        let mut targ = vec![0.0_f32; pin_count * 2];
+        let pin_xy_len = match pin_count.checked_mul(2) {
+            Some(v) => v,
+            None => return false,
+        };
+        if !check_arr_len!(env, &pin_origins_xy, pin_xy_len)
+            || !check_arr_len!(env, &pin_targets_xy, pin_xy_len)
+            || !check_arr_len!(env, &out_verts_xy, vert_floats)
+        {
+            return false;
+        }
+        let mut orig = vec![0.0_f32; pin_xy_len];
+        let mut targ = vec![0.0_f32; pin_xy_len];
         let mut stiff = vec![0.0_f32; pin_count];
         let mut out = vec![0.0_f32; vert_floats];
         if env.get_float_array_region(&pin_origins_xy, 0, &mut orig).is_err()
@@ -1288,6 +1361,9 @@ pub extern "system" fn Java_com_example_nativecore_NativePixelVectBridge_nativeD
             Some(v) => v,
             None => return false,
         };
+        if !check_arr_len!(env, &out_verts_xy, vert_floats) {
+            return false;
+        }
         let mut out = vec![0.0_f32; vert_floats];
         if !warp_mesh::deform_grid_envelope(
             w,
@@ -1382,6 +1458,9 @@ pub extern "system" fn Java_com_example_nativecore_NativePixelVectBridge_nativeS
             Some(v) => v,
             None => return false,
         };
+        if !check_arr_len!(env, &out_pixels, n) {
+            return false;
+        }
         let mut out_buf = vec![0_i32; n];
         if !brush_engine::synthesize_procedural_grain(
             wu,
@@ -1418,6 +1497,9 @@ pub extern "system" fn Java_com_example_nativecore_NativePixelVectBridge_nativeA
             Ok(l) if l > 0 => l as usize,
             _ => return false,
         };
+        if !check_arr_len!(env, &out_pixels, len) || !check_arr_len!(env, &out_metrics4, 4) {
+            return false;
+        }
         let mut src = vec![0_i32; len];
         if env.get_int_array_region(&src_pixels, 0, &mut src).is_err() {
             return false;
@@ -2424,3 +2506,205 @@ pub extern "system" fn Java_com_example_nativecore_NativePixelVectBridge_nativeA
     }))
     .unwrap_or(initial)
 }
+
+// =============================================================================
+// V2 ADDITIVE EXPORTS: 7-MODE NOISE, COLORED SMOOTHSTEP HALFTONE, O(W*H) BLUR
+// =============================================================================
+
+#[no_mangle]
+#[allow(clippy::too_many_arguments)]
+pub extern "system" fn Java_com_example_nativecore_NativePixelVectBridge_nativeApplyExtraPhotoFiltersV2<
+    'local,
+>(
+    env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    pixels: JIntArray<'local>,
+    w: jint,
+    h: jint,
+    sharpen_amount: jfloat,
+    motion_blur_radius: jfloat,
+    motion_blur_angle: jfloat,
+    radial_blur_amount: jfloat,
+    grain_amount: jfloat,
+    noise_type_ord: jint,
+    noise_scale: jfloat,
+    noise_monochrome: jboolean,
+    out_pixels: JIntArray<'local>,
+) -> jboolean {
+    let ok = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        if w <= 0 || h <= 0 {
+            return false;
+        }
+        let wu = w as usize;
+        let hu = h as usize;
+        let n = match wu.checked_mul(hu) {
+            Some(v) => v,
+            None => return false,
+        };
+        if !check_arr_len!(env, &pixels, n) || !check_arr_len!(env, &out_pixels, n) {
+            return false;
+        }
+        let mut px_buf = vec![0_i32; n];
+        let mut out_buf = vec![0_i32; n];
+        if env.get_int_array_region(&pixels, 0, &mut px_buf).is_err() {
+            return false;
+        }
+        let ran = photo_filters::apply_extra_photo_filters_v2(
+            &px_buf,
+            wu,
+            hu,
+            sharpen_amount,
+            motion_blur_radius,
+            motion_blur_angle,
+            radial_blur_amount,
+            grain_amount,
+            noise_type_ord,
+            noise_scale,
+            noise_monochrome != 0,
+            &mut out_buf,
+        );
+        if !ran {
+            return false;
+        }
+        env.set_int_array_region(&out_pixels, 0, &out_buf).is_ok()
+    }))
+    .unwrap_or(false);
+    if ok { JNI_TRUE } else { JNI_FALSE }
+}
+
+#[no_mangle]
+#[allow(clippy::too_many_arguments, unused_variables)]
+pub extern "system" fn Java_com_example_nativecore_NativePixelVectBridge_nativeApplyExtraPhotoFiltersBitmapV2<
+    'local,
+>(
+    env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    bitmap: JObject<'local>,
+    sharpen_amount: jfloat,
+    motion_blur_radius: jfloat,
+    motion_blur_angle: jfloat,
+    radial_blur_amount: jfloat,
+    grain_amount: jfloat,
+    noise_type_ord: jint,
+    noise_scale: jfloat,
+    noise_monochrome: jboolean,
+) -> jboolean {
+    #[cfg(target_os = "android")]
+    {
+        let ok = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            android_bitmap::with_locked_bitmap_argb(&env, &bitmap, |w, h, pixels| {
+                let n = match w.checked_mul(h) {
+                    Some(v) => v,
+                    None => return false,
+                };
+                // Fast zero-copy path when only procedural noise/grain is active.
+                let only_grain = (!sharpen_amount.is_finite() || sharpen_amount <= 0.5)
+                    && (!motion_blur_radius.is_finite() || motion_blur_radius <= 0.5)
+                    && (!radial_blur_amount.is_finite() || radial_blur_amount <= 0.5);
+                if only_grain {
+                    return photo_filters::apply_noise_in_place(
+                        pixels,
+                        w,
+                        h,
+                        grain_amount,
+                        noise_type_ord,
+                        noise_scale,
+                        noise_monochrome != 0,
+                    );
+                }
+                let mut out_buf = vec![0_i32; n];
+                if !photo_filters::apply_extra_photo_filters_v2(
+                    pixels,
+                    w,
+                    h,
+                    sharpen_amount,
+                    motion_blur_radius,
+                    motion_blur_angle,
+                    radial_blur_amount,
+                    grain_amount,
+                    noise_type_ord,
+                    noise_scale,
+                    noise_monochrome != 0,
+                    &mut out_buf,
+                ) {
+                    return false;
+                }
+                pixels.copy_from_slice(&out_buf);
+                true
+            })
+        }))
+        .unwrap_or(false);
+        return if ok { JNI_TRUE } else { JNI_FALSE };
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        JNI_FALSE
+    }
+}
+
+#[no_mangle]
+#[allow(clippy::too_many_arguments)]
+#[cfg_attr(not(target_os = "android"), allow(unused_variables))]
+pub extern "system" fn Java_com_example_nativecore_NativePixelVectBridge_nativeApplyHalftoneFilterColoredBitmap<
+    'local,
+>(
+    env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    bitmap: JObject<'local>,
+    dot_size: jfloat,
+    angle_deg: jfloat,
+    dot_color_argb: jint,
+    paper_color_argb: jint,
+    monochrome: jboolean,
+) -> jboolean {
+    #[cfg(target_os = "android")]
+    {
+        let ok = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            android_bitmap::with_locked_bitmap_argb(&env, &bitmap, |w, h, pixels| {
+                creative_filters::apply_halftone_colored_in_place(
+                    pixels,
+                    w,
+                    h,
+                    dot_size,
+                    angle_deg,
+                    dot_color_argb,
+                    paper_color_argb,
+                    monochrome != 0,
+                )
+            })
+        }))
+        .unwrap_or(false);
+        return if ok { JNI_TRUE } else { JNI_FALSE };
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        JNI_FALSE
+    }
+}
+
+#[no_mangle]
+#[cfg_attr(not(target_os = "android"), allow(unused_variables))]
+pub extern "system" fn Java_com_example_nativecore_NativePixelVectBridge_nativeApplyGaussianBlurBitmap<
+    'local,
+>(
+    env: JNIEnv<'local>,
+    _class: JClass<'local>,
+    bitmap: JObject<'local>,
+    radius_px: jfloat,
+) -> jboolean {
+    #[cfg(target_os = "android")]
+    {
+        let ok = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            android_bitmap::with_locked_bitmap_argb(&env, &bitmap, |w, h, pixels| {
+                photo_filters::apply_gaussian_blur_in_place(pixels, w, h, radius_px)
+            })
+        }))
+        .unwrap_or(false);
+        return if ok { JNI_TRUE } else { JNI_FALSE };
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        JNI_FALSE
+    }
+}
+

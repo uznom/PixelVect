@@ -23,10 +23,17 @@ pub fn apply_clone_stamp_stroke_in_place(
         return false;
     }
 
+    if !src_offset_x.is_finite() || !src_offset_y.is_finite() {
+        return false;
+    }
     let src_snapshot = pixels[..n].to_vec();
-    let r = brush_radius_px.max(2.0);
+    let r = if brush_radius_px.is_finite() {
+        brush_radius_px.clamp(2.0, (w.max(h) as f32).max(2.0))
+    } else {
+        8.0
+    };
     let r_int = r as isize + 1;
-    let hard_start = hardness.clamp(0.05, 0.98);
+    let hard_start = if hardness.is_finite() { hardness.clamp(0.05, 0.98) } else { 0.5 };
     let step = (r * 0.25).max(1.5);
 
     let pt_count = pts_xy.len() / 2;
@@ -34,18 +41,23 @@ pub fn apply_clone_stamp_stroke_in_place(
     for i in 0..pt_count {
         let x1 = pts_xy[i * 2];
         let y1 = pts_xy[i * 2 + 1];
-        if i == 0 {
+        if !x1.is_finite() || !y1.is_finite() {
+            continue;
+        }
+        if dense_pts.is_empty() {
             dense_pts.push((x1, y1));
         } else {
-            let x0 = pts_xy[(i - 1) * 2];
-            let y0 = pts_xy[(i - 1) * 2 + 1];
+            let (x0, y0) = *dense_pts.last().unwrap();
             let dist = (x1 - x0).hypot(y1 - y0);
-            let steps = ((dist / step) as usize).max(1);
+            let steps = ((dist / step) as usize).clamp(1, 2048);
             for s in 1..=steps {
                 let t = s as f32 / steps as f32;
                 dense_pts.push((x0 + (x1 - x0) * t, y0 + (y1 - y0) * t));
             }
         }
+    }
+    if dense_pts.is_empty() {
+        return true;
     }
 
     let wi = w as isize;
@@ -142,8 +154,10 @@ pub fn apply_clone_stamp_stroke_in_place(
 
 #[inline]
 fn sample_bilinear(pixels: &[i32], w: usize, h: usize, fx: f32, fy: f32) -> i32 {
-    let x = fx.clamp(0.0, (w - 1) as f32);
-    let y = fy.clamp(0.0, (h - 1) as f32);
+    let fx_safe = if fx.is_finite() { fx } else { 0.0 };
+    let fy_safe = if fy.is_finite() { fy } else { 0.0 };
+    let x = fx_safe.clamp(0.0, (w - 1) as f32);
+    let y = fy_safe.clamp(0.0, (h - 1) as f32);
     let x0 = x as usize;
     let y0 = y as usize;
     let x1 = (x0 + 1).min(w - 1);
@@ -188,14 +202,20 @@ pub fn apply_liquify_stroke_in_place(
         return false;
     }
 
-    let r = brush_radius_px.max(4.0);
+    let r = if brush_radius_px.is_finite() {
+        brush_radius_px.clamp(4.0, (w.max(h) as f32).max(4.0))
+    } else {
+        16.0
+    };
     let r_int = r as isize + 1;
-    let str_val = strength.clamp(0.05, 1.0);
+    let str_val = if strength.is_finite() { strength.clamp(0.05, 1.0) } else { 0.5 };
     let pt_count = pts_xy.len() / 2;
 
     let mut steps = Vec::with_capacity(pt_count * 4);
     if pt_count == 1 {
-        steps.push((pts_xy[0], pts_xy[1], 0.0_f32, 0.0_f32));
+        if pts_xy[0].is_finite() && pts_xy[1].is_finite() {
+            steps.push((pts_xy[0], pts_xy[1], 0.0_f32, 0.0_f32));
+        }
     } else {
         let step_len = (r * 0.2).max(2.0);
         for i in 1..pt_count {
@@ -203,10 +223,13 @@ pub fn apply_liquify_stroke_in_place(
             let y0 = pts_xy[(i - 1) * 2 + 1];
             let x1 = pts_xy[i * 2];
             let y1 = pts_xy[i * 2 + 1];
+            if !x0.is_finite() || !y0.is_finite() || !x1.is_finite() || !y1.is_finite() {
+                continue;
+            }
             let dx = x1 - x0;
             let dy = y1 - y0;
             let dist = dx.hypot(dy);
-            let cnt = ((dist / step_len) as usize).max(1);
+            let cnt = ((dist / step_len) as usize).clamp(1, 2048);
             let sdx = dx / cnt as f32;
             let sdy = dy / cnt as f32;
             for s in 1..=cnt {
@@ -214,6 +237,9 @@ pub fn apply_liquify_stroke_in_place(
                 steps.push((x0 + dx * t, y0 + dy * t, sdx, sdy));
             }
         }
+    }
+    if steps.is_empty() {
+        return true;
     }
 
     let wi = w as isize;
@@ -310,7 +336,8 @@ pub fn magic_wand_mask(
     let sg = ((seed >> 8) & 0xFF) as f32;
     let sb = (seed & 0xFF) as f32;
 
-    let max_dist = (tolerance.clamp(0.0, 100.0) / 100.0) * 442.0;
+    let tol = if tolerance.is_finite() { tolerance.clamp(0.0, 100.0) } else { 0.0 };
+    let max_dist = (tol / 100.0) * 442.0;
     let max_dist_sq = max_dist * max_dist;
 
     let matches = |raw: i32| -> bool {
@@ -349,8 +376,8 @@ pub fn magic_wand_mask(
     while head < queue.len() {
         let idx = queue[head];
         head += 1;
-        let x = idx % w;
         let y = idx / w;
+        let x = idx - y * w;
         if x > 0 {
             let nb = idx - 1;
             if out_mask[nb] == 0 && matches(pixels[nb]) {

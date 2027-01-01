@@ -12,9 +12,9 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.CloseFullscreen
-import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.CloseFullscreen
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -307,7 +307,7 @@ internal fun MultiArtboardOverviewOverlay(
                     onClick = onAddArtboard,
                     modifier = Modifier.testTag("overview_add_artboard_btn")
                 ) {
-                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
                     Text("New Page", fontSize = 12.sp)
                 }
@@ -315,7 +315,7 @@ internal fun MultiArtboardOverviewOverlay(
                     onClick = onExitOverview,
                     modifier = Modifier.testTag("overview_exit_btn")
                 ) {
-                    Icon(Icons.Default.CloseFullscreen, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Icon(Icons.Rounded.CloseFullscreen, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
                     Text("Edit Active", fontSize = 12.sp)
                 }
@@ -336,10 +336,10 @@ internal fun MultiArtboardOverviewOverlay(
                     shape = RoundedCornerShape(16.dp),
                     color = colorScheme.surfaceContainer,
                     border = BorderStroke(
-                        width = if (isActive) 2.5.dp else 1.dp,
+                        width = if (isActive) 2.dp else 0.5.dp,
                         color = if (isActive) colorScheme.primary else colorScheme.outlineVariant
                     ),
-                    tonalElevation = if (isActive) 4.dp else 1.dp,
+                    tonalElevation = 0.dp,
                     modifier = Modifier
                         .width(260.dp)
                         .fillMaxHeight(0.88f)
@@ -376,7 +376,7 @@ internal fun MultiArtboardOverviewOverlay(
                                 modifier = Modifier.size(32.dp)
                             ) {
                                 Icon(
-                                    Icons.Default.ContentCopy,
+                                    Icons.Rounded.ContentCopy,
                                     contentDescription = "Duplicate Page",
                                     modifier = Modifier.size(15.dp)
                                 )

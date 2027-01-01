@@ -2,7 +2,7 @@
 //! incremental edge-function barycentric stepping and 2x2 alpha-weighted SSAA downsample.
 //! Reuses `crate::sdf_pbr::evaluate_pbr_scalar` for consistent lighting with zero `powf`.
 
-use crate::sdf_pbr::evaluate_pbr_scalar;
+use crate::sdf_pbr::PreparedPbr;
 use rayon::prelude::*;
 
 #[derive(Clone, Copy)]
@@ -49,7 +49,7 @@ fn xform_norm(r: &[f32], x: f32, y: f32, z: f32) -> [f32; 3] {
     let ty = r[3] * x + r[4] * y + r[5] * z;
     let tz = r[6] * x + r[7] * y + r[8] * z;
     let len_sq = tx * tx + ty * ty + tz * tz;
-    if len_sq > 1e-12 {
+    if len_sq.is_finite() && len_sq > 1e-12 {
         let inv = 1.0 / len_sq.sqrt();
         [tx * inv, ty * inv, tz * inv]
     } else {
@@ -118,16 +118,43 @@ pub fn rasterize_mesh_pbr(
     let mut sz = vec![0.0_f32; vert_count];
     let mut sn = vec![[0.0_f32; 3]; vert_count];
 
-    for i in 0..vert_count {
-        let px = positions[i * 3];
-        let py = positions[i * 3 + 1];
-        let pz = positions[i * 3 + 2];
-        let (cx, cy, cz, cw) = xform_pos(mvp16, px, py, pz);
-        let inv_w = if cw.abs() > 1e-5 { 1.0 / cw } else { 1.0 };
-        sx[i] = (cx * inv_w + 1.0) * hw;
-        sy[i] = (1.0 - cy * inv_w) * hh;
-        sz[i] = cz * inv_w;
-        sn[i] = xform_norm(rot_mat9, normals[i * 3], normals[i * 3 + 1], normals[i * 3 + 2]);
+    if vert_count >= 2048 {
+        sx.par_iter_mut()
+            .zip(sy.par_iter_mut())
+            .zip(sz.par_iter_mut())
+            .zip(sn.par_iter_mut())
+            .enumerate()
+            .for_each(|(i, (((ox, oy), oz), on))| {
+                let b = i * 3;
+                let (cx, cy, cz, cw) = xform_pos(mvp16, positions[b], positions[b + 1], positions[b + 2]);
+                if cw.is_finite() && cw > 1e-4 && cx.is_finite() && cy.is_finite() && cz.is_finite() {
+                    let inv_w = 1.0 / cw;
+                    *ox = (cx * inv_w + 1.0) * hw;
+                    *oy = (1.0 - cy * inv_w) * hh;
+                    *oz = cz * inv_w;
+                } else {
+                    *ox = f32::NAN;
+                    *oy = f32::NAN;
+                    *oz = f32::NAN;
+                }
+                *on = xform_norm(rot_mat9, normals[b], normals[b + 1], normals[b + 2]);
+            });
+    } else {
+        for i in 0..vert_count {
+            let b = i * 3;
+            let (cx, cy, cz, cw) = xform_pos(mvp16, positions[b], positions[b + 1], positions[b + 2]);
+            if cw.is_finite() && cw > 1e-4 && cx.is_finite() && cy.is_finite() && cz.is_finite() {
+                let inv_w = 1.0 / cw;
+                sx[i] = (cx * inv_w + 1.0) * hw;
+                sy[i] = (1.0 - cy * inv_w) * hh;
+                sz[i] = cz * inv_w;
+            } else {
+                sx[i] = f32::NAN;
+                sy[i] = f32::NAN;
+                sz[i] = f32::NAN;
+            }
+            sn[i] = xform_norm(rot_mat9, normals[b], normals[b + 1], normals[b + 2]);
+        }
     }
 
     // 2. Project & cull triangles, keeping screen bounds for band dispatch
@@ -149,8 +176,14 @@ pub fn rasterize_mesh_pbr(
         let (x0, y0, z0) = (sx[i0], sy[i0], sz[i0]);
         let (x1, y1, z1) = (sx[i1], sy[i1], sz[i1]);
         let (x2, y2, z2) = (sx[i2], sy[i2], sz[i2]);
+        if !x0.is_finite() || !x1.is_finite() || !x2.is_finite() {
+            continue;
+        }
 
         let area = (x1 - x0) * (y2 - y0) - (x2 - x0) * (y1 - y0);
+        if !area.is_finite() {
+            continue;
+        }
         if backface_cull && area >= 0.0 {
             continue;
         }
@@ -211,7 +244,16 @@ pub fn rasterize_mesh_pbr(
     };
     color_buf.fill(0);
 
-    let (lx, ly, lz) = (light_dir3[0], light_dir3[1], light_dir3[2]);
+    let pbr = PreparedPbr::new(
+        light_dir3[0],
+        light_dir3[1],
+        light_dir3[2],
+        material_ord,
+        roughness,
+        metallic,
+        ambient,
+        light_intensity,
+    );
     let base_rgb = (base_color_argb as u32) & 0x00FF_FFFF;
     let raw_a = (base_color_argb as u32) >> 24;
     let base_a = if raw_a == 0 { 255 } else { raw_a };
@@ -293,21 +335,7 @@ pub fn rasterize_mesh_pbr(
                                 } else {
                                     (0.0, 0.0, 1.0)
                                 };
-                                let (r, g, b) = evaluate_pbr_scalar(
-                                    base_rgb,
-                                    1.0,
-                                    nnx,
-                                    nny,
-                                    nnz,
-                                    lx,
-                                    ly,
-                                    lz,
-                                    material_ord,
-                                    roughness,
-                                    metallic,
-                                    ambient,
-                                    light_intensity,
-                                );
+                                let (r, g, b) = pbr.evaluate(base_rgb, 1.0, nnx, nny, nnz);
                                 band_px[idx] = ((base_a << 24)
                                     | ((r as u32) << 16)
                                     | ((g as u32) << 8)

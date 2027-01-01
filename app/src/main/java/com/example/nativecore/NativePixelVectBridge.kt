@@ -63,6 +63,12 @@ object NativePixelVectBridge {
     val supportsZeroCopyBitmap: Boolean
         get() = isNativeAvailable
 
+    private fun safePixelCount(w: Int, h: Int): Int {
+        if (w <= 0 || h <= 0) return -1
+        val total = w.toLong() * h.toLong()
+        return if (total in 1L..Int.MAX_VALUE.toLong()) total.toInt() else -1
+    }
+
     fun tryGuidedFilterAlpha(
         guideI: FloatArray,
         srcP: FloatArray,
@@ -201,6 +207,93 @@ object NativePixelVectBridge {
                 radialBlurAmount,
                 grainAmount
             )
+        }.getOrDefault(false)
+    }
+
+    fun tryApplyExtraPhotoFiltersV2(
+        pixels: IntArray,
+        w: Int,
+        h: Int,
+        sharpenAmount: Float,
+        motionBlurRadius: Float,
+        motionBlurAngle: Float,
+        radialBlurAmount: Float,
+        grainAmount: Float,
+        noiseTypeOrd: Int,
+        noiseScale: Float,
+        noiseMonochrome: Boolean,
+        outPixels: IntArray
+    ): Boolean {
+        if (!isNativeAvailable) return false
+        val n = safePixelCount(w, h)
+        if (n <= 0 || pixels.size < n || outPixels.size < n) return false
+        return runCatching {
+            nativeApplyExtraPhotoFiltersV2(
+                pixels, w, h,
+                sharpenAmount, motionBlurRadius, motionBlurAngle, radialBlurAmount,
+                grainAmount, noiseTypeOrd, noiseScale, noiseMonochrome,
+                outPixels
+            )
+        }.getOrDefault(false)
+    }
+
+    fun tryApplyExtraPhotoFiltersBitmapV2(
+        mutableArgb8888Bitmap: Bitmap,
+        sharpenAmount: Float,
+        motionBlurRadius: Float,
+        motionBlurAngle: Float,
+        radialBlurAmount: Float,
+        grainAmount: Float,
+        noiseTypeOrd: Int,
+        noiseScale: Float,
+        noiseMonochrome: Boolean
+    ): Boolean {
+        if (!isNativeAvailable || !mutableArgb8888Bitmap.isMutable) return false
+        if (mutableArgb8888Bitmap.config != Bitmap.Config.ARGB_8888) return false
+        if (safePixelCount(mutableArgb8888Bitmap.width, mutableArgb8888Bitmap.height) <= 0) return false
+        return runCatching {
+            nativeApplyExtraPhotoFiltersBitmapV2(
+                mutableArgb8888Bitmap,
+                sharpenAmount,
+                motionBlurRadius,
+                motionBlurAngle,
+                radialBlurAmount,
+                grainAmount,
+                noiseTypeOrd,
+                noiseScale,
+                noiseMonochrome
+            )
+        }.getOrDefault(false)
+    }
+
+    fun tryApplyHalftoneFilterColoredBitmap(
+        mutableArgb8888Bitmap: Bitmap,
+        dotSize: Float,
+        angleDeg: Float,
+        dotColorArgb: Int,
+        paperColorArgb: Int,
+        monochrome: Boolean
+    ): Boolean {
+        if (!isNativeAvailable || !mutableArgb8888Bitmap.isMutable) return false
+        if (mutableArgb8888Bitmap.config != Bitmap.Config.ARGB_8888) return false
+        if (safePixelCount(mutableArgb8888Bitmap.width, mutableArgb8888Bitmap.height) <= 0) return false
+        return runCatching {
+            nativeApplyHalftoneFilterColoredBitmap(
+                mutableArgb8888Bitmap, dotSize, angleDeg, dotColorArgb, paperColorArgb, monochrome
+            )
+        }.getOrDefault(false)
+    }
+
+    fun tryApplyGaussianBlurBitmap(
+        mutableArgb8888Bitmap: Bitmap,
+        radiusPx: Float
+    ): Boolean {
+        if (!isNativeAvailable || !mutableArgb8888Bitmap.isMutable) return false
+        if (mutableArgb8888Bitmap.config != Bitmap.Config.ARGB_8888) return false
+        if (!radiusPx.isFinite() || radiusPx <= 0f) return false
+        if (safePixelCount(mutableArgb8888Bitmap.width, mutableArgb8888Bitmap.height) <= 0) return false
+        return runCatching {
+            nativeApplyGaussianBlurBitmap(mutableArgb8888Bitmap, radiusPx)
         }.getOrDefault(false)
     }
 
@@ -1093,4 +1186,28 @@ object NativePixelVectBridge {
 
     @JvmStatic
     private external fun nativeAdler32Fast(initial: Int, data: ByteArray): Int
+
+    @JvmStatic
+    private external fun nativeApplyExtraPhotoFiltersV2(
+        pixels: IntArray, w: Int, h: Int,
+        sharpenAmount: Float, motionBlurRadius: Float, motionBlurAngle: Float,
+        radialBlurAmount: Float, grainAmount: Float, noiseTypeOrd: Int,
+        noiseScale: Float, noiseMonochrome: Boolean, outPixels: IntArray
+    ): Boolean
+
+    @JvmStatic
+    private external fun nativeApplyExtraPhotoFiltersBitmapV2(
+        bitmap: Bitmap, sharpenAmount: Float, motionBlurRadius: Float,
+        motionBlurAngle: Float, radialBlurAmount: Float, grainAmount: Float,
+        noiseTypeOrd: Int, noiseScale: Float, noiseMonochrome: Boolean
+    ): Boolean
+
+    @JvmStatic
+    private external fun nativeApplyHalftoneFilterColoredBitmap(
+        bitmap: Bitmap, dotSize: Float, angleDeg: Float,
+        dotColorArgb: Int, paperColorArgb: Int, monochrome: Boolean
+    ): Boolean
+
+    @JvmStatic
+    private external fun nativeApplyGaussianBlurBitmap(bitmap: Bitmap, radiusPx: Float): Boolean
 }

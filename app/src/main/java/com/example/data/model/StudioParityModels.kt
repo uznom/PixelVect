@@ -818,6 +818,17 @@ enum class SmartMockupTemplate(val label: String) {
  * Nested inside `LayerOverlayAndMatteConfig` to keep `DesignLayer`'s primary constructor well under the 255 JVM argument slot limit.
  */
 @Immutable
+enum class NoiseType(val label: String) {
+    FILM_GRAIN("Film Grain"),
+    GAUSSIAN("Gaussian"),
+    RGB_COLOR("RGB Color"),
+    PERLIN_ORGANIC("Organic Perlin"),
+    PAPER_FIBER("Paper Fiber"),
+    SPECKLE_DUST("Speckle / Dust"),
+    HALFTONE_GRAIN("Halftone Stipple")
+}
+
+@Immutable
 data class LayerProWarpAndStyleConfig(
     val innerGlowEnabled: Boolean = false,
     val innerGlowColor: Int = 0xFF00E5FF.toInt(),
@@ -898,7 +909,11 @@ data class LayerProWarpAndStyleConfig(
     // 8. Stage 5 Non-Destructive Appearance Stack, Live Path Effects & 8-Channel HSL/Split-Toning
     val appearanceStack: List<AppearanceStackEntry> = emptyList(),
     val livePathEffect: LivePathEffectConfig = LivePathEffectConfig(),
-    val liveHslTone: LiveHslAndToneConfig = LiveHslAndToneConfig()
+    val liveHslTone: LiveHslAndToneConfig = LiveHslAndToneConfig(),
+    // 9. Procedural Noise & Film Grain Type Controls
+    val noiseType: NoiseType = NoiseType.FILM_GRAIN,
+    val noiseScale: Float = 1f,
+    val noiseMonochrome: Boolean = true
 ) {
     fun isDefault(): Boolean =
         !innerGlowEnabled &&
@@ -927,7 +942,10 @@ data class LayerProWarpAndStyleConfig(
             !customPatternEnabled &&
             appearanceStack.isEmpty() &&
             !livePathEffect.isActive() &&
-            !liveHslTone.isActive()
+            !liveHslTone.isActive() &&
+            noiseType == NoiseType.FILM_GRAIN &&
+            kotlin.math.abs(noiseScale - 1f) < 0.01f &&
+            noiseMonochrome
 
     fun toJson(): JSONObject = JSONObject().apply {
         if (innerGlowEnabled) {
@@ -1046,6 +1064,11 @@ data class LayerProWarpAndStyleConfig(
         if (liveHslTone.isActive()) {
             put("liveHslTone", liveHslTone.toJson())
         }
+        if (noiseType != NoiseType.FILM_GRAIN || kotlin.math.abs(noiseScale - 1f) > 0.01f || !noiseMonochrome) {
+            put("noiseType", noiseType.name)
+            put("noiseScale", noiseScale.toDouble())
+            put("noiseMonochrome", noiseMonochrome)
+        }
     }
 
     companion object {
@@ -1127,7 +1150,7 @@ data class LayerProWarpAndStyleConfig(
                 revolveAxisSide = runCatching {
                     Pro3DRevolveAxisSide.valueOf(obj.optString("revolveAxisSide", Pro3DRevolveAxisSide.LEFT.name))
                 }.getOrDefault(Pro3DRevolveAxisSide.LEFT),
-                inflateVolume = obj.optDouble("inflateVolume", 0.72).toFloat().coerceIn(0.1f, 1.5f),
+                inflateVolume = obj.optDouble("inflateVolume", 0.72).toFloat().coerceIn(0.1f, 2.5f),
                 inflateBothSides = obj.optBoolean("inflateBothSides", true),
                 bevel3DStyle = runCatching {
                     Pro3DBevelStyle.valueOf(obj.optString("bevel3DStyle", Pro3DBevelStyle.ROUND.name))
@@ -1163,7 +1186,12 @@ data class LayerProWarpAndStyleConfig(
                 customPatternOpacity = obj.optDouble("customPatternOpacity", 1.0).toFloat().coerceIn(0.05f, 1f),
                 appearanceStack = parsedAppearance,
                 livePathEffect = LivePathEffectConfig.fromJson(obj.optJSONObject("livePathEffect")),
-                liveHslTone = LiveHslAndToneConfig.fromJson(obj.optJSONObject("liveHslTone"))
+                liveHslTone = LiveHslAndToneConfig.fromJson(obj.optJSONObject("liveHslTone")),
+                noiseType = runCatching {
+                    NoiseType.valueOf(obj.optString("noiseType", NoiseType.FILM_GRAIN.name))
+                }.getOrDefault(NoiseType.FILM_GRAIN),
+                noiseScale = obj.optDouble("noiseScale", 1.0).toFloat().coerceIn(0.25f, 4f),
+                noiseMonochrome = obj.optBoolean("noiseMonochrome", true)
             )
         }
     }

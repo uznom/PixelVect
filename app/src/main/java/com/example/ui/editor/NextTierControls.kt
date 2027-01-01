@@ -11,7 +11,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -353,9 +353,9 @@ fun ExtraPhotoFiltersCard(
                 modifier = Modifier.fillMaxWidth().testTag("filter_sharpen_slider")
             )
 
-            // Film Grain
+            // Film Grain & Procedural Noise Types
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("Noise / Film Grain", fontSize = 11.sp, color = colorScheme.onSurfaceVariant)
+                Text("Noise / Grain Amount", fontSize = 11.sp, color = colorScheme.onSurfaceVariant)
                 Text("${layer.grainAmount.roundToInt()}%", fontSize = 11.sp, fontFamily = MonoFontFamily)
             }
             StudioSlider(
@@ -364,6 +364,64 @@ fun ExtraPhotoFiltersCard(
                 valueRange = 0f..100f,
                 modifier = Modifier.fillMaxWidth().testTag("filter_grain_slider")
             )
+            @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+            androidx.compose.foundation.layout.FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                com.example.data.model.NoiseType.entries.forEach { nType ->
+                    FilterChip(
+                        selected = layer.noiseType == nType,
+                        onClick = {
+                            onUpdateLayer(
+                                layer.copy(
+                                    grainAmount = if (layer.grainAmount < 1f) 32f else layer.grainAmount
+                                ).updateProStyle {
+                                    copy(
+                                        noiseType = nType,
+                                        noiseMonochrome = if (nType == com.example.data.model.NoiseType.RGB_COLOR) false else noiseMonochrome
+                                    )
+                                }
+                            )
+                        },
+                        label = { Text(nType.label, fontSize = 10.sp, maxLines = 1) },
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("noise_type_chip_${nType.name.lowercase()}")
+                    )
+                }
+            }
+            if (layer.grainAmount > 0.5f) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("Noise Scale", fontSize = 11.sp, color = colorScheme.onSurfaceVariant)
+                    Text("${String.format(java.util.Locale.US, "%.2f", layer.noiseScale)}x", fontSize = 11.sp, fontFamily = MonoFontFamily)
+                }
+                StudioSlider(
+                    value = layer.noiseScale,
+                    onValueChange = { s ->
+                        onUpdateLayer(layer.updateProStyle { copy(noiseScale = s) })
+                    },
+                    valueRange = 0.25f..4f,
+                    modifier = Modifier.fillMaxWidth().testTag("filter_noise_scale_slider")
+                )
+                if (layer.noiseType != com.example.data.model.NoiseType.RGB_COLOR) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Monochrome Noise", fontSize = 11.sp, color = colorScheme.onSurfaceVariant)
+                        Switch(
+                            checked = layer.noiseMonochrome,
+                            onCheckedChange = { mono ->
+                                onUpdateLayer(layer.updateProStyle { copy(noiseMonochrome = mono) })
+                            },
+                            modifier = Modifier.testTag("filter_noise_mono_switch")
+                        )
+                    }
+                }
+            }
 
             // Motion Blur
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -434,8 +492,8 @@ fun RetouchAndWidthFloatingDock(
     Surface(
         shape = RoundedCornerShape(18.dp),
         color = colorScheme.surfaceContainerHigh.copy(alpha = 0.96f),
-        border = BorderStroke(1.dp, colorScheme.outlineVariant),
-        tonalElevation = 8.dp,
+        border = BorderStroke(0.5.dp, colorScheme.outlineVariant),
+        tonalElevation = 0.dp,
         modifier = modifier
             .widthIn(max = 460.dp)
             .fillMaxWidth(0.94f)
@@ -462,8 +520,8 @@ fun RetouchAndWidthFloatingDock(
                     else -> "Pro Tool"
                 }
                 Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = colorScheme.onSurface)
-                IconButton(onClick = onClose, modifier = Modifier.size(32.dp)) {
-                    Icon(Icons.Default.Close, contentDescription = "Exit tool", modifier = Modifier.size(18.dp))
+                IconButton(onClick = onClose, modifier = Modifier.size(48.dp)) {
+                    Icon(Icons.Rounded.Close, contentDescription = "Exit tool", modifier = Modifier.size(18.dp))
                 }
             }
 

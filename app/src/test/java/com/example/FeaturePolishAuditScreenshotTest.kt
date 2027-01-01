@@ -42,7 +42,7 @@ import com.example.ui.editor.EditorScreen
 import com.example.ui.editor.EditorViewModel
 import com.example.ui.editor.MultiStopGradientEditor
 import com.example.ui.editor.ProjectBrowserPanel
-import com.example.ui.editor.SettingsDialog
+import com.example.ui.hyperos.HyperOSSettingsScreen
 import com.example.ui.editor.ShapeInspectorSection
 import com.example.ui.editor.ToolType
 import com.example.ui.editor.VectorizerDialog
@@ -425,9 +425,10 @@ class FeaturePolishAuditScreenshotTest {
                     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                         Box(Modifier.fillMaxSize())
                     }
-                    SettingsDialog(
-                        state = viewModel.state.value,
-                        onDismiss = {},
+                    HyperOSSettingsScreen(
+                        onBack = {},
+                        darkTheme = true,
+                        editorState = viewModel.state.value,
                         onIntent = {},
                         onImportFontsClick = {}
                     )
@@ -435,7 +436,7 @@ class FeaturePolishAuditScreenshotTest {
             }
         }
         composeTestRule.waitForIdle()
-        composeTestRule.onNode(isDialog()).captureRoboImage(
+        composeTestRule.onRoot().captureRoboImage(
             filePath = "../docs/screenshots/audit_07_settings_dialog.png"
         )
     }

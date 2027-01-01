@@ -3,7 +3,123 @@
 
 use rayon::prelude::*;
 
-/// Parallel rotated dot-screen Halftone filter.
+#[inline(always)]
+fn smoothstep01(t: f32) -> f32 {
+    let c = t.clamp(0.0, 1.0);
+    c * c * (3.0 - 2.0 * c)
+}
+
+#[inline(always)]
+fn sanitize_finite(v: f32, fallback: f32) -> f32 {
+    if v.is_finite() { v } else { fallback }
+}
+
+/// Parallel rotated dot-screen Halftone filter supporting custom dot & paper colors,
+/// rotated cell-center luminance sampling (true circular dots), and smoothstep AA.
+#[allow(clippy::too_many_arguments)]
+pub fn apply_halftone_colored_in_place(
+    pixels: &mut [i32],
+    w: usize,
+    h: usize,
+    dot_size: f32,
+    angle_deg: f32,
+    dot_color_argb: i32,
+    paper_color_argb: i32,
+    monochrome: bool,
+) -> bool {
+    let total = match w.checked_mul(h) {
+        Some(v) if v > 0 && pixels.len() >= v => v,
+        _ => return false,
+    };
+    let cell = sanitize_finite(dot_size, 12.0).clamp(3.0, 64.0);
+    let rad = (sanitize_finite(angle_deg, 45.0) as f64).to_radians() as f32;
+    let cos_a = rad.cos();
+    let sin_a = rad.sin();
+    let inv_cell = 1.0 / cell;
+    let cx = w as f32 * 0.5;
+    let cy = h as f32 * 0.5;
+    let wi = (w - 1) as i32;
+    let hi = (h - 1) as i32;
+
+    let dot_u = dot_color_argb as u32;
+    let dot_r = ((dot_u >> 16) & 0xFF) as f32;
+    let dot_g = ((dot_u >> 8) & 0xFF) as f32;
+    let dot_b = (dot_u & 0xFF) as f32;
+    let pap_u = paper_color_argb as u32;
+    let pap_r = ((pap_u >> 16) & 0xFF) as f32;
+    let pap_g = ((pap_u >> 8) & 0xFF) as f32;
+    let pap_b = (pap_u & 0xFF) as f32;
+
+    // Sample luminance at rotated cell center from immutable snapshot for artifact-free round dots
+    let src = pixels[..total].to_vec();
+    let src_ref: &[i32] = &src;
+
+    pixels[..total]
+        .par_chunks_mut(w)
+        .enumerate()
+        .for_each(|(y, row)| {
+            let dy = y as f32 - cy;
+            for (x, slot) in row.iter_mut().enumerate() {
+                let px = src_ref[y * w + x] as u32;
+                let a = (px >> 24) & 0xFF;
+                if a == 0 {
+                    continue;
+                }
+                let dx = x as f32 - cx;
+                let u = (dx * cos_a + dy * sin_a) * inv_cell;
+                let v = (-dx * sin_a + dy * cos_a) * inv_cell;
+
+                let cell_u = u.floor() + 0.5;
+                let cell_v = v.floor() + 0.5;
+                let fu = u - cell_u;
+                let fv = v - cell_v;
+                let dist = (fu * fu + fv * fv).sqrt();
+
+                // Map rotated cell center back into image space to sample a uniform dot size per cell
+                let rdx = cell_u * cell;
+                let rdy = cell_v * cell;
+                let sx = (cx + rdx * cos_a - rdy * sin_a).round() as i32;
+                let sy = (cy + rdx * sin_a + rdy * cos_a).round() as i32;
+                let spx = src_ref[sy.clamp(0, hi) as usize * w + sx.clamp(0, wi) as usize] as u32;
+                let sa = ((spx >> 24) & 0xFF) as f32 * (1.0 / 255.0);
+                let sr = ((spx >> 16) & 0xFF) as f32;
+                let sg = ((spx >> 8) & 0xFF) as f32;
+                let sb = (spx & 0xFF) as f32;
+                let lum = if sa > 0.02 {
+                    (0.299 * sr + 0.587 * sg + 0.114 * sb) * (1.0 / 255.0)
+                } else {
+                    1.0
+                };
+                let dot_r_norm = (1.0 - lum).clamp(0.0, 1.0).sqrt() * 0.48;
+                let aa_width = (1.25 * inv_cell).max(0.04);
+                let cov = smoothstep01((dot_r_norm - dist) / aa_width + 0.5);
+
+                let (nr, ng, nb) = if monochrome {
+                    (
+                        pap_r + (dot_r - pap_r) * cov,
+                        pap_g + (dot_g - pap_g) * cov,
+                        pap_b + (dot_b - pap_b) * cov,
+                    )
+                } else {
+                    let cr = ((px >> 16) & 0xFF) as f32;
+                    let cg = ((px >> 8) & 0xFF) as f32;
+                    let cb = (px & 0xFF) as f32;
+                    (
+                        pap_r + (cr - pap_r) * cov,
+                        pap_g + (cg - pap_g) * cov,
+                        pap_b + (cb - pap_b) * cov,
+                    )
+                };
+                let ir = nr.round().clamp(0.0, 255.0) as u32;
+                let ig = ng.round().clamp(0.0, 255.0) as u32;
+                let ib = nb.round().clamp(0.0, 255.0) as u32;
+                *slot = ((a << 24) | (ir << 16) | (ig << 8) | ib) as i32;
+            }
+        });
+    true
+}
+
+/// Parallel rotated dot-screen Halftone filter (classic ink-on-cream defaults).
 pub fn apply_halftone_in_place(
     pixels: &mut [i32],
     w: usize,
@@ -12,61 +128,19 @@ pub fn apply_halftone_in_place(
     angle_deg: f32,
     monochrome: bool,
 ) -> bool {
-    let total = match w.checked_mul(h) {
-        Some(v) if v > 0 && pixels.len() >= v => v,
-        _ => return false,
-    };
-    let cell = dot_size.clamp(3.0, 48.0);
-    let rad = (angle_deg as f64).to_radians() as f32;
-    let cos_a = rad.cos();
-    let sin_a = rad.sin();
-    let half_cell = cell * 0.5;
-    let max_rad = half_cell * 0.72;
-
-    pixels[..total]
-        .par_chunks_mut(w)
-        .enumerate()
-        .for_each(|(y, row)| {
-            let yf = y as f32;
-            for (x, slot) in row.iter_mut().enumerate() {
-                let px = *slot as u32;
-                let a = (px >> 24) & 0xFF;
-                if a == 0 {
-                    continue;
-                }
-                let xf = x as f32;
-                let rx = xf * cos_a - yf * sin_a;
-                let ry = xf * sin_a + yf * cos_a;
-                let gx = rx.rem_euclid(cell) - half_cell;
-                let gy = ry.rem_euclid(cell) - half_cell;
-                let dist = (gx * gx + gy * gy).sqrt();
-
-                let r = ((px >> 16) & 0xFF) as f32;
-                let g = ((px >> 8) & 0xFF) as f32;
-                let b = (px & 0xFF) as f32;
-                let lum = (0.299 * r + 0.587 * g + 0.114 * b) * (1.0 / 255.0);
-                let dot_r = (1.0 - lum).max(0.0).sqrt() * max_rad;
-
-                if dist <= dot_r {
-                    let edge = ((dot_r - dist) + 0.5).clamp(0.0, 1.0);
-                    if monochrome {
-                        let v = ((1.0 - edge) * 245.0).round().clamp(0.0, 255.0) as u32;
-                        *slot = ((a << 24) | (v << 16) | (v << 8) | v) as i32;
-                    } else {
-                        let nr = (r * (0.18 + 0.82 * (1.0 - edge))).round().clamp(0.0, 255.0) as u32;
-                        let ng = (g * (0.18 + 0.82 * (1.0 - edge))).round().clamp(0.0, 255.0) as u32;
-                        let nb = (b * (0.18 + 0.82 * (1.0 - edge))).round().clamp(0.0, 255.0) as u32;
-                        *slot = ((a << 24) | (nr << 16) | (ng << 8) | nb) as i32;
-                    }
-                } else {
-                    *slot = ((a << 24) | 0x00FA_F8F4) as i32;
-                }
-            }
-        });
-    true
+    apply_halftone_colored_in_place(
+        pixels,
+        w,
+        h,
+        dot_size,
+        angle_deg,
+        0xFF14_1824_u32 as i32,
+        0xFFFA_F8F4_u32 as i32,
+        monochrome,
+    )
 }
 
-/// Parallel block-average Mosaic Pixelate filter.
+/// Parallel alpha-weighted block-average Mosaic Pixelate filter (no dark halos on transparent edges).
 pub fn apply_pixelate_in_place(pixels: &mut [i32], w: usize, h: usize, block_size: usize) -> bool {
     let total = match w.checked_mul(h) {
         Some(v) if v > 0 && pixels.len() >= v => v,
@@ -94,21 +168,25 @@ pub fn apply_pixelate_in_place(pixels: &mut [i32], w: usize, h: usize, block_siz
                     let row = (y0 + ly) * w;
                     for x in x0..x1 {
                         let u = src_ref[row + x] as u32;
-                        sa += ((u >> 24) & 0xFF) as u64;
-                        sr += ((u >> 16) & 0xFF) as u64;
-                        sg += ((u >> 8) & 0xFF) as u64;
-                        sb += (u & 0xFF) as u64;
+                        let a = ((u >> 24) & 0xFF) as u64;
+                        sa += a;
+                        if a > 0 {
+                            sr += ((u >> 16) & 0xFF) as u64 * a;
+                            sg += ((u >> 8) & 0xFF) as u64 * a;
+                            sb += (u & 0xFF) as u64 * a;
+                        }
                         cnt += 1;
                     }
                 }
-                let avg = if cnt > 0 {
-                    let a = (sa / cnt).min(255) as u32;
-                    let r = (sr / cnt).min(255) as u32;
-                    let g = (sg / cnt).min(255) as u32;
-                    let b = (sb / cnt).min(255) as u32;
-                    ((a << 24) | (r << 16) | (g << 8) | b) as i32
-                } else {
+                let avg = if cnt == 0 || sa == 0 {
                     0
+                } else {
+                    let a = ((sa + cnt / 2) / cnt).min(255) as u32;
+                    let half = sa / 2;
+                    let r = ((sr + half) / sa).min(255) as u32;
+                    let g = ((sg + half) / sa).min(255) as u32;
+                    let b = ((sb + half) / sa).min(255) as u32;
+                    ((a << 24) | (r << 16) | (g << 8) | b) as i32
                 };
                 for ly in 0..band_h {
                     let dst_row = &mut band_out[ly * w..(ly + 1) * w];
@@ -137,7 +215,7 @@ pub fn apply_crystallize_in_place(pixels: &mut [i32], w: usize, h: usize, cell_s
         Some(v) if v > 0 && pixels.len() >= v => v,
         _ => return false,
     };
-    let cs = cell_size.clamp(4.0, 96.0);
+    let cs = sanitize_finite(cell_size, 12.0).clamp(4.0, 96.0);
     let inv_cs = 1.0 / cs;
     let src = pixels[..total].to_vec();
     let src_ref: &[i32] = &src;
@@ -181,7 +259,37 @@ pub fn apply_crystallize_in_place(pixels: &mut [i32], w: usize, h: usize, cell_s
     true
 }
 
-/// Parallel radial Chromatic Aberration (RGB channel dispersion) filter.
+#[inline]
+fn sample_channel_bilinear_alpha(src: &[i32], w: usize, h: usize, fx: f32, fy: f32, shift: u32, fallback: f32) -> f32 {
+    let cx = fx.clamp(0.0, (w - 1) as f32);
+    let cy = fy.clamp(0.0, (h - 1) as f32);
+    let x0 = cx as usize;
+    let y0 = cy as usize;
+    let x1 = (x0 + 1).min(w - 1);
+    let y1 = (y0 + 1).min(h - 1);
+    let tx = cx - x0 as f32;
+    let ty = cy - y0 as f32;
+
+    let coords = [
+        (src[y0 * w + x0] as u32, (1.0 - tx) * (1.0 - ty)),
+        (src[y0 * w + x1] as u32, tx * (1.0 - ty)),
+        (src[y1 * w + x0] as u32, (1.0 - tx) * ty),
+        (src[y1 * w + x1] as u32, tx * ty),
+    ];
+    let mut sum_w = 0.0_f32;
+    let mut sum_c = 0.0_f32;
+    for (p, wgt) in coords {
+        let a = ((p >> 24) & 0xFF) as f32;
+        if a > 0.0 {
+            let aw = a * wgt;
+            sum_w += aw;
+            sum_c += ((p >> shift) & 0xFF) as f32 * aw;
+        }
+    }
+    if sum_w > 0.0 { sum_c / sum_w } else { fallback }
+}
+
+/// Parallel radial Chromatic Aberration (RGB channel dispersion) with smooth bilinear sub-pixel sampling.
 pub fn apply_chromatic_aberration_in_place(
     pixels: &mut [i32],
     w: usize,
@@ -192,7 +300,8 @@ pub fn apply_chromatic_aberration_in_place(
         Some(v) if v > 0 && pixels.len() >= v => v,
         _ => return false,
     };
-    if offset_px.abs() < 0.05 {
+    let safe_off = sanitize_finite(offset_px, 0.0).clamp(-64.0, 64.0);
+    if safe_off.abs() < 0.05 {
         return true;
     }
     let src = pixels[..total].to_vec();
@@ -200,43 +309,48 @@ pub fn apply_chromatic_aberration_in_place(
     let cx = w as f32 * 0.5;
     let cy = h as f32 * 0.5;
     let inv_max_r = 1.0 / (cx.hypot(cy).max(1.0));
-    let wi = w as i32 - 1;
-    let hi = h as i32 - 1;
 
     pixels[..total]
         .par_chunks_mut(w)
         .enumerate()
         .for_each(|(y, row)| {
-            let dy = y as f32 - cy;
+            let yf = y as f32;
+            let dy = yf - cy;
             for (x, slot) in row.iter_mut().enumerate() {
-                let dx = x as f32 - cx;
-                let dist = dx.hypot(dy);
-                let scale = dist * inv_max_r * offset_px;
-                let nx = if dist > 1e-4 { dx / dist } else { 0.0 };
-                let ny = if dist > 1e-4 { dy / dist } else { 0.0 };
-                let shift_x = (nx * scale).round() as i32;
-                let shift_y = (ny * scale).round() as i32;
-
-                let rx = (x as i32 + shift_x).clamp(0, wi) as usize;
-                let ry = (y as i32 + shift_y).clamp(0, hi) as usize;
-                let bx = (x as i32 - shift_x).clamp(0, wi) as usize;
-                let by = (y as i32 - shift_y).clamp(0, hi) as usize;
-
+                let xf = x as f32;
                 let center = src_ref[y * w + x] as u32;
-                let r_px = src_ref[ry * w + rx] as u32;
-                let b_px = src_ref[by * w + bx] as u32;
-
                 let a = (center >> 24) & 0xFF;
-                let r = (r_px >> 16) & 0xFF;
-                let g = (center >> 8) & 0xFF;
-                let b = b_px & 0xFF;
-                *slot = ((a << 24) | (r << 16) | (g << 8) | b) as i32;
+                if a == 0 {
+                    *slot = 0;
+                    continue;
+                }
+                let dx = xf - cx;
+                let dist = dx.hypot(dy);
+                let (shift_x, shift_y) = if dist > 1e-4 {
+                    let scale = inv_max_r * safe_off;
+                    (dx * scale, dy * scale)
+                } else {
+                    (0.0, 0.0)
+                };
+
+                let cr = ((center >> 16) & 0xFF) as f32;
+                let cg = (center >> 8) & 0xFF;
+                let cb = (center & 0xFF) as f32;
+
+                let r = sample_channel_bilinear_alpha(src_ref, w, h, xf + shift_x, yf + shift_y, 16, cr)
+                    .round()
+                    .clamp(0.0, 255.0) as u32;
+                let b = sample_channel_bilinear_alpha(src_ref, w, h, xf - shift_x, yf - shift_y, 0, cb)
+                    .round()
+                    .clamp(0.0, 255.0) as u32;
+                *slot = ((a << 24) | (r << 16) | (cg << 8) | b) as i32;
             }
         });
     true
 }
 
 /// Parallel 256-bin R/G/B/Luminance histogram (`out_1024`: R[0..256], G[256..512], B[512..768], L[768..1024]).
+/// Uses stack-allocated `[u32; 1024]` accumulators to eliminate heap allocations per Rayon chunk.
 pub fn compute_rgb_histogram(pixels: &[i32], out_1024: &mut [i32]) -> bool {
     if out_1024.len() < 1024 {
         return false;
@@ -244,7 +358,7 @@ pub fn compute_rgb_histogram(pixels: &[i32], out_1024: &mut [i32]) -> bool {
     let hist = pixels
         .par_chunks(16_384)
         .fold(
-            || vec![0_u32; 1024],
+            || [0_u32; 1024],
             |mut acc, chunk| {
                 for &raw in chunk {
                     let u = raw as u32;
@@ -264,7 +378,7 @@ pub fn compute_rgb_histogram(pixels: &[i32], out_1024: &mut [i32]) -> bool {
             },
         )
         .reduce(
-            || vec![0_u32; 1024],
+            || [0_u32; 1024],
             |mut a, b| {
                 for i in 0..1024 {
                     a[i] += b[i];
@@ -273,13 +387,14 @@ pub fn compute_rgb_histogram(pixels: &[i32], out_1024: &mut [i32]) -> bool {
             },
         );
 
-    for (dst, val) in out_1024[..1024].iter_mut().zip(hist.into_iter()) {
+    for (dst, &val) in out_1024[..1024].iter_mut().zip(hist.iter()) {
         *dst = val as i32;
     }
     true
 }
 
 /// Fast scanline even-odd polygon fill rasterizing a closed lasso polygon into a `w * h` mask.
+/// Reuses one intersection scratch `Vec<f32>` per Rayon worker thread.
 pub fn rasterize_lasso_mask(poly_xy: &[f32], w: usize, h: usize, out_mask: &mut [u8]) -> bool {
     let total = match w.checked_mul(h) {
         Some(v) if v > 0 && out_mask.len() >= v => v,
@@ -293,36 +408,45 @@ pub fn rasterize_lasso_mask(poly_xy: &[f32], w: usize, h: usize, out_mask: &mut 
     out_mask[..total]
         .par_chunks_mut(w)
         .enumerate()
-        .for_each(|(y, row)| {
-            row.fill(0);
-            let yf = y as f32 + 0.5;
-            let mut xs: Vec<f32> = Vec::with_capacity(16);
-            let mut j = n - 1;
-            for i in 0..n {
-                let xi = poly_xy[i * 2];
-                let yi = poly_xy[i * 2 + 1];
-                let xj = poly_xy[j * 2];
-                let yj = poly_xy[j * 2 + 1];
-                if (yi > yf) != (yj > yf) {
-                    let t = (yf - yi) / (yj - yi);
-                    xs.push(xi + t * (xj - xi));
+        .for_each_init(
+            || Vec::<f32>::with_capacity(32),
+            |xs, (y, row)| {
+                row.fill(0);
+                xs.clear();
+                let yf = y as f32 + 0.5;
+                let mut j = n - 1;
+                for i in 0..n {
+                    let xi = poly_xy[i * 2];
+                    let yi = poly_xy[i * 2 + 1];
+                    let xj = poly_xy[j * 2];
+                    let yj = poly_xy[j * 2 + 1];
+                    if (yi > yf) != (yj > yf) {
+                        let denom = yj - yi;
+                        if denom.abs() > 1e-9 {
+                            let t = (yf - yi) / denom;
+                            let ix = xi + t * (xj - xi);
+                            if ix.is_finite() {
+                                xs.push(ix);
+                            }
+                        }
+                    }
+                    j = i;
                 }
-                j = i;
-            }
-            if xs.len() < 2 {
-                return;
-            }
-            xs.sort_unstable_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
-            let mut k = 0;
-            while k + 1 < xs.len() {
-                let x0 = xs[k].ceil().max(0.0) as usize;
-                let x1 = xs[k + 1].floor().min((w - 1) as f32) as usize;
-                if x0 <= x1 && x0 < w {
-                    row[x0..=x1].fill(255);
+                if xs.len() < 2 {
+                    return;
                 }
-                k += 2;
-            }
-        });
+                xs.sort_unstable_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+                let mut k = 0;
+                while k + 1 < xs.len() {
+                    let x0 = xs[k].ceil().max(0.0) as usize;
+                    let x1 = xs[k + 1].floor().min((w - 1) as f32) as usize;
+                    if x0 <= x1 && x0 < w {
+                        row[x0..=x1].fill(255);
+                    }
+                    k += 2;
+                }
+            },
+        );
     true
 }
 
@@ -465,5 +589,28 @@ mod tests {
         assert!(apply_pixelate_in_place(&mut px, 32, 32, 4));
         assert!(apply_crystallize_in_place(&mut px, 32, 32, 8.0));
         assert!(apply_chromatic_aberration_in_place(&mut px, 32, 32, 2.0));
+    }
+
+    #[test]
+    fn colored_halftone_and_alpha_weighted_pixelate_preserve_edges() {
+        let mut dark = vec![0xFF000000_u32 as i32; 32 * 32];
+        let dot = 0xFFFF0055_u32 as i32;
+        let paper = 0xFF112233_u32 as i32;
+        assert!(apply_halftone_colored_in_place(&mut dark, 32, 32, 8.0, 22.5, dot, paper, true));
+        assert_ne!(dark[16 * 32 + 16], 0xFF000000_u32 as i32);
+
+        // Half-transparent, half-opaque pure white 4x4 block -> RGB must stay 255, alpha ~128
+        let mut block = vec![0_i32; 4 * 4];
+        for y in 0..4 {
+            for x in 0..2 {
+                block[y * 4 + x] = 0xFFFFFFFF_u32 as i32;
+            }
+        }
+        assert!(apply_pixelate_in_place(&mut block, 4, 4, 4));
+        let out = block[0] as u32;
+        let a = (out >> 24) & 0xFF;
+        let r = (out >> 16) & 0xFF;
+        assert!((126..=130).contains(&a), "expected ~128 alpha, got {a}");
+        assert!(r >= 254, "alpha-weighted pixelate must avoid dark halo, got r={r}");
     }
 }

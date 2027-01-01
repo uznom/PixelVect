@@ -99,8 +99,8 @@ fn trace_directed_boundary_loops(
     };
 
     for &idx in comp_pixels {
-        let x = idx % w;
         let y = idx / w;
+        let x = idx - y * w;
         if y == 0 || !comp_mask[idx - w] {
             add_edge(x, y, x + 1, y);
         }
@@ -339,8 +339,8 @@ fn extract_raw_components(
             head += 1;
             comp_pixels.push(cur);
             comp_mask[cur] = true;
-            let cx = cur % w;
             let cy = cur / w;
+            let cx = cur - cy * w;
 
             if cx > 0 {
                 let nb = cur - 1;
@@ -445,13 +445,14 @@ pub fn trace_color_contours_packed(
     }
 
     let raw_comps = extract_raw_components(&labels, w, h, min_component_pixels.max(1));
+    let safe_eps = if rdp_epsilon.is_finite() { rdp_epsilon.max(0.0) } else { 0.5 };
     let components: Vec<Comp> = raw_comps
         .into_par_iter()
         .filter_map(|rc| {
             let mut simplified_loops = Vec::with_capacity(rc.raw_loops.len());
             for raw in rc.raw_loops {
                 let pruned = remove_collinear_grid_points(&raw);
-                let simp = rdp_simplify_closed(&pruned, rdp_epsilon);
+                let simp = rdp_simplify_closed(&pruned, safe_eps);
                 if simp.len() >= 3 {
                     simplified_loops.push(simp);
                 }
@@ -522,9 +523,10 @@ pub fn bilateral_denoise_argb(pixels: &[i32], w: usize, h: usize, strength: f32)
         Some(v) if v > 0 && pixels.len() >= v => v,
         _ => return pixels.to_vec(),
     };
-    let sigma_color = (18.0 + strength.clamp(0.1, 1.5) * 32.0).max(8.0);
+    let safe_str = if strength.is_finite() { strength } else { 0.5 };
+    let sigma_color = (18.0 + safe_str.clamp(0.1, 1.5) * 32.0).max(8.0);
     let inv_2_sigma_c_sq = 1.0 / (2.0 * sigma_color * sigma_color);
-    let radius: isize = if strength >= 0.75 { 2 } else { 1 };
+    let radius: isize = if safe_str >= 0.75 { 2 } else { 1 };
 
     // Precompute spatial Gaussian weights for offset [-2..=2]
     let mut spatial_lut = [0.0_f32; 9]; // indexed by dx^2 + dy^2 in 0..=8
@@ -774,7 +776,8 @@ fn corner_preserving_chaikin_closed(pts: &[Pt], passes: usize, corner_deg: f32) 
     if pts.len() < 4 || passes == 0 {
         return pts.to_vec();
     }
-    let cos_thresh = (corner_deg.clamp(45.0, 160.0) as f64).to_radians().cos() as f32;
+    let safe_corner = if corner_deg.is_finite() { corner_deg } else { 112.0 };
+    let cos_thresh = (safe_corner.clamp(45.0, 160.0) as f64).to_radians().cos() as f32;
     let mut cur = pts.to_vec();
     for _ in 0..passes {
         let n = cur.len();
@@ -836,7 +839,11 @@ pub fn trace_subpixel_contours_packed(
     };
     let raw_comps = extract_raw_components(&labels_in[..n], w, h, min_component_pixels.max(1));
     let passes = smooth_passes.min(3);
-    let micro_eps = rdp_micro_epsilon.max(0.08);
+    let micro_eps = if rdp_micro_epsilon.is_finite() {
+        rdp_micro_epsilon.max(0.08)
+    } else {
+        0.15
+    };
 
     let components: Vec<Comp> = raw_comps
         .into_par_iter()
@@ -889,8 +896,9 @@ pub fn trace_color_contours_end_to_end(
         Some(v) if v > 0 && pixels.len() >= v => v,
         _ => return Vec::new(),
     };
-    let denoised = if bilateral_strength > 0.05 {
-        bilateral_denoise_argb(&pixels[..n], w, h, bilateral_strength)
+    let safe_bilat = if bilateral_strength.is_finite() { bilateral_strength } else { 0.0 };
+    let denoised = if safe_bilat > 0.05 {
+        bilateral_denoise_argb(&pixels[..n], w, h, safe_bilat)
     } else {
         pixels[..n].to_vec()
     };

@@ -509,12 +509,12 @@ class ManualFeatureSweepTest {
         composeRule.waitForIdle()
         assertEquals(PerspectiveGridMode.NONE, viewModel.state.value.perspectiveGridMode)
 
-        // Verify Done/Exit exits intertwine mode when a layer is selected
+        // Verify Done/Exit exits intertwine mode via the unified bottom focus commit bar when a layer is selected
         viewModel.handleIntent(EditorIntent.AddLayer(LayerType.RECTANGLE))
         viewModel.handleIntent(EditorIntent.SetIntertwineInputMode(IntertwineInputMode.TAP_ZONE))
         composeRule.waitForIdle()
         assertEquals(IntertwineInputMode.TAP_ZONE, viewModel.state.value.intertwineInputMode)
-        composeRule.onNodeWithTag("tool_hint_done_button").performClick()
+        composeRule.onNodeWithTag("focus_bar_done").performClick()
         composeRule.waitForIdle()
         assertEquals(IntertwineInputMode.OFF, viewModel.state.value.intertwineInputMode)
     }

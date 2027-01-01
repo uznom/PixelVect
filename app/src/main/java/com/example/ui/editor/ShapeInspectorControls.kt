@@ -15,21 +15,21 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.ChangeHistory
-import androidx.compose.material.icons.filled.ChatBubbleOutline
-import androidx.compose.material.icons.filled.Circle
-import androidx.compose.material.icons.filled.Cloud
-import androidx.compose.material.icons.filled.DonutLarge
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.Hexagon
-import androidx.compose.material.icons.filled.Rectangle
-import androidx.compose.material.icons.filled.Remove
-import androidx.compose.material.icons.filled.RestartAlt
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Shield
-import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.ChangeHistory
+import androidx.compose.material.icons.rounded.ChatBubbleOutline
+import androidx.compose.material.icons.rounded.Circle
+import androidx.compose.material.icons.rounded.Cloud
+import androidx.compose.material.icons.rounded.DonutLarge
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.Hexagon
+import androidx.compose.material.icons.rounded.Rectangle
+import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material.icons.rounded.RestartAlt
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -76,19 +76,19 @@ private data class ShapeTypeChipMeta(
 )
 
 private val SHAPE_TYPE_CHIPS = listOf(
-    ShapeTypeChipMeta(LayerType.RECTANGLE, "Rect", Icons.Default.Rectangle),
-    ShapeTypeChipMeta(LayerType.CIRCLE, "Circle", Icons.Default.Circle),
-    ShapeTypeChipMeta(LayerType.TRIANGLE, "Tri", Icons.Default.ChangeHistory),
-    ShapeTypeChipMeta(LayerType.POLYGON, "Poly", Icons.Default.Hexagon),
-    ShapeTypeChipMeta(LayerType.STAR, "Star", Icons.Default.Star),
-    ShapeTypeChipMeta(LayerType.COG, "Cog", Icons.Default.Settings),
-    ShapeTypeChipMeta(LayerType.CLOUD, "Cloud", Icons.Default.Cloud),
-    ShapeTypeChipMeta(LayerType.DONUT, "Donut", Icons.Default.DonutLarge),
-    ShapeTypeChipMeta(LayerType.ARROW, "Arrow", Icons.AutoMirrored.Filled.ArrowForward),
-    ShapeTypeChipMeta(LayerType.HEART, "Heart", Icons.Default.Favorite),
-    ShapeTypeChipMeta(LayerType.CALLOUT, "Callout", Icons.Default.ChatBubbleOutline),
-    ShapeTypeChipMeta(LayerType.CROSS, "Cross", Icons.Default.Add),
-    ShapeTypeChipMeta(LayerType.SHIELD, "Shield", Icons.Default.Shield)
+    ShapeTypeChipMeta(LayerType.RECTANGLE, "Rect", Icons.Rounded.Rectangle),
+    ShapeTypeChipMeta(LayerType.CIRCLE, "Circle", Icons.Rounded.Circle),
+    ShapeTypeChipMeta(LayerType.TRIANGLE, "Tri", Icons.Rounded.ChangeHistory),
+    ShapeTypeChipMeta(LayerType.POLYGON, "Poly", Icons.Rounded.Hexagon),
+    ShapeTypeChipMeta(LayerType.STAR, "Star", Icons.Rounded.Star),
+    ShapeTypeChipMeta(LayerType.COG, "Cog", Icons.Rounded.Settings),
+    ShapeTypeChipMeta(LayerType.CLOUD, "Cloud", Icons.Rounded.Cloud),
+    ShapeTypeChipMeta(LayerType.DONUT, "Donut", Icons.Rounded.DonutLarge),
+    ShapeTypeChipMeta(LayerType.ARROW, "Arrow", Icons.AutoMirrored.Rounded.ArrowForward),
+    ShapeTypeChipMeta(LayerType.HEART, "Heart", Icons.Rounded.Favorite),
+    ShapeTypeChipMeta(LayerType.CALLOUT, "Callout", Icons.Rounded.ChatBubbleOutline),
+    ShapeTypeChipMeta(LayerType.CROSS, "Cross", Icons.Rounded.Add),
+    ShapeTypeChipMeta(LayerType.SHIELD, "Shield", Icons.Rounded.Shield)
 )
 
 private data class ShapePreset(
@@ -259,7 +259,7 @@ fun ShapePrecisionStepperRow(
                 modifier = Modifier.testTag("${testTagPrefix}_dec")
             ) {
                 Icon(
-                    Icons.Default.Remove,
+                    Icons.Rounded.Remove,
                     contentDescription = "Decrease $label",
                     modifier = Modifier.size(18.dp)
                 )
@@ -278,7 +278,7 @@ fun ShapePrecisionStepperRow(
                 modifier = Modifier.testTag("${testTagPrefix}_inc")
             ) {
                 Icon(
-                    Icons.Default.Add,
+                    Icons.Rounded.Add,
                     contentDescription = "Increase $label",
                     modifier = Modifier.size(18.dp)
                 )
@@ -418,7 +418,7 @@ fun ShapeInspectorSection(
                 .heightIn(min = 48.dp)
                 .testTag("inspector_shape_reset_btn")
         ) {
-            Icon(Icons.Default.RestartAlt, contentDescription = null, modifier = Modifier.size(18.dp))
+            Icon(Icons.Rounded.RestartAlt, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(modifier = Modifier.width(6.dp))
             Text("Reset Shape Geometry")
         }

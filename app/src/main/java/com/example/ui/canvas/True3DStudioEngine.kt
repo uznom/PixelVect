@@ -338,8 +338,8 @@ object True3DStudioEngine {
         // Flatten all contours of basePath (outer boundaries + inner holes) with fine curve fidelity
         val contours = flattenPathToContours(
             path = basePath,
-            stepPx = if (highRes) 1.6f else 3.2f,
-            maxPoints = if (highRes) 220 else 140
+            stepPx = if (highRes) 1.1f else 3.2f,
+            maxPoints = if (highRes) 320 else 140
         )
         if (contours.isEmpty()) return
 
@@ -502,7 +502,7 @@ object True3DStudioEngine {
         val rawH = boundHalfH * 2f * canvasScale
         val rawMax = max(rawW, rawH).coerceAtLeast(1f)
         val targetMax = if (highRes) {
-            (rawMax * 1.25f).roundToInt().coerceIn(768, 1536)
+            (rawMax * 1.5f).roundToInt().coerceIn(896, 1536)
         } else {
             rawMax.roundToInt().coerceIn(288, 640)
         }
@@ -765,7 +765,7 @@ object True3DStudioEngine {
             draw3DGroundShadow(canvas, basePath, bounds, rotMat, focal, layer.depth3D.coerceIn(10f, 120f), layer, alpha)
         }
 
-        val maxDim = if (highRes) 448 else 320
+        val maxDim = if (highRes) 576 else 320
         val aspect = (bounds.width() / bounds.height().coerceAtLeast(1f)).coerceIn(0.2f, 5f)
         val bmpW: Int
         val bmpH: Int
@@ -778,9 +778,12 @@ object True3DStudioEngine {
         }
 
         val fillSig = buildFillSignature(layer)
-        val balloonThickness = (layer.depth3D.coerceIn(12f, 140f) * 0.72f * layer.inflateVolume.coerceIn(0.25f, 1.8f))
-        val stepPx = 2
-        val geomKey = "bal|${layer.id}|${layer.type.name}|${layer.text}|${bounds.width().roundToInt()}x${bounds.height().roundToInt()}|${bmpW}x${bmpH}|${balloonThickness.roundToInt()}|$fillSig|$stepPx|$highRes"
+        val minDim = min(bounds.width(), bounds.height()).coerceAtLeast(24f)
+        val puffVol = layer.inflateVolume.coerceIn(0.15f, 2.5f)
+        val baseInflate = max(layer.depth3D.coerceIn(12f, 160f) * 0.95f, minDim * 0.34f)
+        val balloonThickness = baseInflate * puffVol
+        val stepPx = if (highRes && bmpW.toLong() * bmpH.toLong() <= 240_000L) 1 else 2
+        val geomKey = "bal|${layer.id}|${layer.type.name}|${layer.text}|${bounds.width().roundToInt()}x${bounds.height().roundToInt()}|${bmpW}x${bmpH}|${balloonThickness.roundToInt()}|${(puffVol * 100).roundToInt()}|${layer.inflateBothSides}|$fillSig|$stepPx|$highRes"
         val mesh = meshGeometryCache.get(geomKey) ?: run {
             val field = getOrComputeSdfGeometryField(basePath, bounds, bmpW, bmpH, layer)
             True3DMeshBuilder.buildBalloonShellMesh(
@@ -788,7 +791,9 @@ object True3DStudioEngine {
                 halfW = bounds.width() * 0.5f,
                 halfH = bounds.height() * 0.5f,
                 inflateThickness = balloonThickness,
-                stepPx = stepPx
+                stepPx = stepPx,
+                inflateBothSides = layer.inflateBothSides,
+                inflateVolume = puffVol
             ).also { meshGeometryCache.put(geomKey, it) }
         }
 
@@ -1202,13 +1207,13 @@ object True3DStudioEngine {
 
         val contours = flattenPathToContours(
             path = basePath,
-            stepPx = if (highRes) 1.8f else 3.6f,
-            maxPoints = if (highRes) 180 else 120
+            stepPx = if (highRes) 1.2f else 3.6f,
+            maxPoints = if (highRes) 260 else 120
         )
         if (contours.isEmpty()) return
 
         val sweepRadDeg = layer.revolveSweepDeg.coerceIn(30f, 360f)
-        val segments = if (highRes) 72 else 36
+        val segments = if (highRes) 96 else 36
         val endCapColor = shadeRgb(layer.fillColor, 0.72f)
         val geomKey = "rev|${layer.id}|${layer.type.name}|${layer.text}|${bounds.width().roundToInt()}x${bounds.height().roundToInt()}|${axisX.roundToInt()}|${sweepRadDeg.roundToInt()}|$segments|${layer.fillColor}|$highRes"
         val mesh = meshGeometryCache.get(geomKey) ?: True3DMeshBuilder.buildRevolveLatheMesh(

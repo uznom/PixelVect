@@ -20,15 +20,15 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.AlignHorizontalLeft
-import androidx.compose.material.icons.automirrored.filled.AlignHorizontalRight
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.AlignHorizontalCenter
-import androidx.compose.material.icons.filled.AlignVerticalCenter
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Keyboard
-import androidx.compose.material.icons.filled.Remove
-import androidx.compose.material.icons.filled.ViewAgenda
+import androidx.compose.material.icons.automirrored.rounded.AlignHorizontalLeft
+import androidx.compose.material.icons.automirrored.rounded.AlignHorizontalRight
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AlignHorizontalCenter
+import androidx.compose.material.icons.rounded.AlignVerticalCenter
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Keyboard
+import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material.icons.rounded.ViewAgenda
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -71,7 +71,7 @@ fun TabletContextualNumericBar(
     val cs = MaterialTheme.colorScheme
     Surface(
         color = cs.surfaceContainerLow,
-        tonalElevation = 1.dp,
+        tonalElevation = 0.dp,
         modifier = modifier
             .fillMaxWidth()
             .testTag("tablet_contextual_numeric_bar")
@@ -115,7 +115,7 @@ fun TabletContextualNumericBar(
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Default.ViewAgenda,
+                                imageVector = Icons.Rounded.ViewAgenda,
                                 contentDescription = "Active fold posture",
                                 modifier = Modifier.size(14.dp)
                             )
@@ -129,7 +129,10 @@ fun TabletContextualNumericBar(
                     }
                 }
 
-                VerticalDivider(modifier = Modifier.height(24.dp))
+                VerticalDivider(
+                    modifier = Modifier.height(22.dp),
+                    color = cs.outlineVariant.copy(alpha = 0.55f)
+                )
 
                 if (selectedLayer != null) {
                     NumericStepperPill(
@@ -181,31 +184,34 @@ fun TabletContextualNumericBar(
                         onPlus = { onUpdateLayer(selectedLayer.copy(opacity = (selectedLayer.opacity + 0.1f).coerceIn(0.05f, 1f))) }
                     )
 
-                    VerticalDivider(modifier = Modifier.height(24.dp))
+                    VerticalDivider(
+                        modifier = Modifier.height(22.dp),
+                        color = cs.outlineVariant.copy(alpha = 0.55f)
+                    )
 
                     IconButton(
                         onClick = { onAlignSelected(LayerAlignment.LEFT) },
                         modifier = Modifier.testTag("contextual_align_left")
                     ) {
-                        Icon(Icons.AutoMirrored.Filled.AlignHorizontalLeft, contentDescription = "Align Left", modifier = Modifier.size(18.dp))
+                        Icon(Icons.AutoMirrored.Rounded.AlignHorizontalLeft, contentDescription = "Align Left", modifier = Modifier.size(18.dp))
                     }
                     IconButton(
                         onClick = { onAlignSelected(LayerAlignment.CENTER_H) },
                         modifier = Modifier.testTag("contextual_align_center_h")
                     ) {
-                        Icon(Icons.Default.AlignHorizontalCenter, contentDescription = "Align Horizontal Center", modifier = Modifier.size(18.dp))
+                        Icon(Icons.Rounded.AlignHorizontalCenter, contentDescription = "Align Horizontal Center", modifier = Modifier.size(18.dp))
                     }
                     IconButton(
                         onClick = { onAlignSelected(LayerAlignment.RIGHT) },
                         modifier = Modifier.testTag("contextual_align_right")
                     ) {
-                        Icon(Icons.AutoMirrored.Filled.AlignHorizontalRight, contentDescription = "Align Right", modifier = Modifier.size(18.dp))
+                        Icon(Icons.AutoMirrored.Rounded.AlignHorizontalRight, contentDescription = "Align Right", modifier = Modifier.size(18.dp))
                     }
                     IconButton(
                         onClick = { onAlignSelected(LayerAlignment.MIDDLE_V) },
                         modifier = Modifier.testTag("contextual_align_middle_v")
                     ) {
-                        Icon(Icons.Default.AlignVerticalCenter, contentDescription = "Align Vertical Center", modifier = Modifier.size(18.dp))
+                        Icon(Icons.Rounded.AlignVerticalCenter, contentDescription = "Align Vertical Center", modifier = Modifier.size(18.dp))
                     }
                 } else {
                     Text(
@@ -216,20 +222,23 @@ fun TabletContextualNumericBar(
                     )
                 }
 
-                VerticalDivider(modifier = Modifier.height(24.dp))
+                VerticalDivider(
+                    modifier = Modifier.height(22.dp),
+                    color = cs.outlineVariant.copy(alpha = 0.55f)
+                )
 
                 IconButton(
                     onClick = onOpenShortcuts,
                     modifier = Modifier.testTag("open_shortcuts_sheet_btn")
                 ) {
                     Icon(
-                        imageVector = Icons.Default.Keyboard,
+                        imageVector = Icons.Rounded.Keyboard,
                         contentDescription = "Keyboard Shortcuts",
                         modifier = Modifier.size(20.dp)
                     )
                 }
             }
-            HorizontalDivider(color = cs.outlineVariant)
+            HorizontalDivider(thickness = 0.75.dp, color = cs.outlineVariant.copy(alpha = 0.6f))
         }
     }
 }
@@ -245,16 +254,16 @@ private fun NumericStepperPill(
 ) {
     val cs = MaterialTheme.colorScheme
     Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = cs.surfaceContainerHigh,
-        border = BorderStroke(1.dp, cs.outlineVariant)
+        shape = RoundedCornerShape(10.dp),
+        color = cs.surfaceContainerLowest,
+        border = BorderStroke(0.75.dp, cs.outlineVariant.copy(alpha = 0.65f))
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(
                 onClick = onMinus,
                 modifier = Modifier.testTag(minusTag)
             ) {
-                Icon(Icons.Default.Remove, contentDescription = "Decrease $label", modifier = Modifier.size(16.dp))
+                Icon(Icons.Rounded.Remove, contentDescription = "Decrease $label", modifier = Modifier.size(16.dp))
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
@@ -274,7 +283,7 @@ private fun NumericStepperPill(
                 onClick = onPlus,
                 modifier = Modifier.testTag(plusTag)
             ) {
-                Icon(Icons.Default.Add, contentDescription = "Increase $label", modifier = Modifier.size(16.dp))
+                Icon(Icons.Rounded.Add, contentDescription = "Increase $label", modifier = Modifier.size(16.dp))
             }
         }
     }
@@ -342,8 +351,8 @@ fun KeyboardShortcutsDialog(
         Surface(
             shape = RoundedCornerShape(24.dp),
             color = cs.surfaceContainer,
-            tonalElevation = 6.dp,
-            border = BorderStroke(1.dp, cs.outlineVariant),
+            tonalElevation = 0.dp,
+            border = BorderStroke(0.5.dp, cs.outlineVariant),
             modifier = Modifier
                 .fillMaxWidth(0.92f)
                 .heightIn(max = 560.dp)
@@ -357,7 +366,7 @@ fun KeyboardShortcutsDialog(
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
-                            imageVector = Icons.Default.Keyboard,
+                            imageVector = Icons.Rounded.Keyboard,
                             contentDescription = null,
                             tint = cs.primary,
                             modifier = Modifier.size(22.dp)
@@ -373,7 +382,7 @@ fun KeyboardShortcutsDialog(
                         onClick = onDismiss,
                         modifier = Modifier.testTag("shortcuts_close_btn")
                     ) {
-                        Icon(Icons.Default.Close, contentDescription = "Close shortcuts")
+                        Icon(Icons.Rounded.Close, contentDescription = "Close shortcuts")
                     }
                 }
                 Spacer(Modifier.height(8.dp))

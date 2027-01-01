@@ -9,8 +9,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AutoFixHigh
-import androidx.compose.material.icons.filled.Compare
+import androidx.compose.material.icons.rounded.AutoFixHigh
+import androidx.compose.material.icons.rounded.Compare
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -153,7 +153,7 @@ fun LiveHistogramCard(
                     selected = beforeAfterEnabled,
                     onClick = onToggleBeforeAfter,
                     label = { Text(if (beforeAfterEnabled) "Wipe On" else "Before/After", fontSize = 11.sp) },
-                    leadingIcon = { Icon(Icons.Default.Compare, contentDescription = null, modifier = Modifier.size(15.dp)) },
+                    leadingIcon = { Icon(Icons.Rounded.Compare, contentDescription = null, modifier = Modifier.size(15.dp)) },
                     modifier = Modifier.testTag("toggle_before_after_btn")
                 )
             }
@@ -252,7 +252,7 @@ fun BackgroundRemovalCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Icon(Icons.Default.AutoFixHigh, contentDescription = null, tint = colorScheme.primary, modifier = Modifier.size(16.dp))
+                    Icon(Icons.Rounded.AutoFixHigh, contentDescription = null, tint = colorScheme.primary, modifier = Modifier.size(16.dp))
                     Text("Offline Cutout (BG Removal)", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 }
                 Text("100% Local", fontSize = 10.sp, color = colorScheme.primary, fontWeight = FontWeight.SemiBold)
@@ -381,7 +381,7 @@ fun BackgroundRemovalCard(
                     Spacer(Modifier.width(8.dp))
                     Text("Segmenting Subject...", fontSize = 12.sp)
                 } else {
-                    Icon(Icons.Default.AutoFixHigh, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Icon(Icons.Rounded.AutoFixHigh, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
                     Text(
                         text = if (bgCutoutKeepStrokes.isNotEmpty() || bgCutoutRemoveStrokes.isNotEmpty()) {

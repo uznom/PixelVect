@@ -367,14 +367,28 @@ object PhotoCompositingEngine {
         val h = source.height.coerceAtLeast(1)
         val pitch = cellSize.coerceIn(4f, 64f)
         if (com.example.nativecore.NativePixelVectBridge.supportsZeroCopyBitmap &&
-            source.config == Bitmap.Config.ARGB_8888 &&
-            dotColor == 0xFF141824.toInt() && paperColor == 0xFFFDFBF7.toInt()
+            source.config == Bitmap.Config.ARGB_8888
         ) {
             val copy = source.copy(Bitmap.Config.ARGB_8888, true)
-            if (com.example.nativecore.NativePixelVectBridge.tryApplyHalftoneFilterBitmap(copy, pitch, angleDeg, true)) {
-                return copy
+            if (copy != null) {
+                if (com.example.nativecore.NativePixelVectBridge.tryApplyHalftoneFilterColoredBitmap(
+                        mutableArgb8888Bitmap = copy,
+                        dotSize = pitch,
+                        angleDeg = angleDeg,
+                        dotColorArgb = dotColor,
+                        paperColorArgb = paperColor,
+                        monochrome = true
+                    )
+                ) {
+                    return copy
+                }
+                if (dotColor == 0xFF141824.toInt() && paperColor == 0xFFFDFBF7.toInt() &&
+                    com.example.nativecore.NativePixelVectBridge.tryApplyHalftoneFilterBitmap(copy, pitch, angleDeg, true)
+                ) {
+                    return copy
+                }
+                copy.recycle()
             }
-            copy.recycle()
         }
         val srcPixels = IntArray(w * h)
         source.getPixels(srcPixels, 0, w, 0, 0, w, h)

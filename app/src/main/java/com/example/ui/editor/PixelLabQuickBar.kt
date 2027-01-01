@@ -16,12 +16,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.AlignHorizontalLeft
-import androidx.compose.material.icons.automirrored.filled.AlignHorizontalRight
-import androidx.compose.material.icons.automirrored.filled.FormatIndentIncrease
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.automirrored.rounded.AlignHorizontalLeft
+import androidx.compose.material.icons.automirrored.rounded.AlignHorizontalRight
+import androidx.compose.material.icons.automirrored.rounded.FormatIndentIncrease
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -73,13 +73,13 @@ fun PixelLabQuickBar(
 
     val items = if (selectedLayer == null) {
         listOf(
-            QuickBarItem("BRUSH_STUDIO", "Brushes", Icons.Default.Brush),
-            QuickBarItem("PATTERN_MAKER", "Patterns", Icons.Default.AutoAwesomeMosaic),
-            QuickBarItem("CANVAS_BG", "Canvas BG", Icons.Default.Wallpaper, artboardBgType != ArtboardBackgroundType.SOLID),
-            QuickBarItem("MAGNET", "Magnet", Icons.Default.GridOn, magnetSnapEnabled),
-            QuickBarItem("ACTION_FIT", "Fit", Icons.Default.FitScreen),
-            QuickBarItem("ACTION_GRID", "Grid", Icons.Default.Grid4x4),
-            QuickBarItem("ACTION_RULERS", "Rulers", Icons.Default.Straighten)
+            QuickBarItem("BRUSH_STUDIO", "Brushes", Icons.Rounded.Brush),
+            QuickBarItem("PATTERN_MAKER", "Patterns", Icons.Rounded.AutoAwesomeMosaic),
+            QuickBarItem("CANVAS_BG", "Canvas BG", Icons.Rounded.Wallpaper, artboardBgType != ArtboardBackgroundType.SOLID),
+            QuickBarItem("MAGNET", "Magnet", Icons.Rounded.GridOn, magnetSnapEnabled),
+            QuickBarItem("ACTION_FIT", "Fit", Icons.Rounded.FitScreen),
+            QuickBarItem("ACTION_GRID", "Grid", Icons.Rounded.Grid4x4),
+            QuickBarItem("ACTION_RULERS", "Rulers", Icons.Rounded.Straighten)
         )
     } else {
         val layerType = selectedLayer.type
@@ -113,60 +113,60 @@ fun PixelLabQuickBar(
 
         buildList {
             if (isAdjustment) {
-                add(QuickBarItem("ADJUST", "Adjust", Icons.Default.Tune, hasProAdjust))
-                add(QuickBarItem("COLOR_FILTER", "Filters", Icons.Default.ColorLens, hasColorFilter))
-                add(QuickBarItem("CREATIVE_FX", "Blur / FX", Icons.Default.AutoFixNormal, hasCreativeFx))
+                add(QuickBarItem("ADJUST", "Adjust", Icons.Rounded.Tune, hasProAdjust))
+                add(QuickBarItem("COLOR_FILTER", "Filters", Icons.Rounded.ColorLens, hasColorFilter))
+                add(QuickBarItem("CREATIVE_FX", "Blur / FX", Icons.Rounded.AutoFixNormal, hasCreativeFx))
             } else if (isImage) {
                 add(
                     QuickBarItem(
                         "CROP",
                         "Crop",
-                        Icons.Default.Crop,
+                        Icons.Rounded.Crop,
                         cropEditMode || selectedLayer.cropLeft > 0f || selectedLayer.cropTop > 0f || selectedLayer.cropRight < 1f || selectedLayer.cropBottom < 1f
                     )
                 )
-                add(QuickBarItem("ADJUST", "Adjust", Icons.Default.Tune, hasProAdjust))
-                add(QuickBarItem("BG_REMOVE", "BG Remove", Icons.Default.ContentCut, false))
-                add(QuickBarItem("COLOR_FILTER", "Filters", Icons.Default.ColorLens, hasColorFilter))
-                add(QuickBarItem("MASK", "Mask", Icons.Default.Brush, selectedLayer.eraserPaths.isNotEmpty() || selectedLayer.maskInverted))
-                add(QuickBarItem("POSITION", "Position", Icons.Default.OpenWith))
-                add(QuickBarItem("IMAGE_TRACE", "Trace SVG", Icons.Default.Polyline, false))
-                add(QuickBarItem("ERASE_COLOR", "Erase Col", Icons.Default.AutoFixHigh, selectedLayer.eraseColorEnabled))
-                add(QuickBarItem("INTERTWINE", "Intertwine", Icons.Default.AllInclusive, selectedLayer.intertwineZones.isNotEmpty()))
+                add(QuickBarItem("ADJUST", "Adjust", Icons.Rounded.Tune, hasProAdjust))
+                add(QuickBarItem("BG_REMOVE", "BG Remove", Icons.Rounded.ContentCut, false))
+                add(QuickBarItem("COLOR_FILTER", "Filters", Icons.Rounded.ColorLens, hasColorFilter))
+                add(QuickBarItem("MASK", "Mask", Icons.Rounded.Brush, selectedLayer.eraserPaths.isNotEmpty() || selectedLayer.maskInverted))
+                add(QuickBarItem("POSITION", "Position", Icons.Rounded.OpenWith))
+                add(QuickBarItem("IMAGE_TRACE", "Trace SVG", Icons.Rounded.Polyline, false))
+                add(QuickBarItem("ERASE_COLOR", "Erase Col", Icons.Rounded.AutoFixHigh, selectedLayer.eraseColorEnabled))
+                add(QuickBarItem("INTERTWINE", "Intertwine", Icons.Rounded.AllInclusive, selectedLayer.intertwineZones.isNotEmpty()))
                 add(
                     QuickBarItem(
                         "WARP_SKEW",
                         "Warp & Skew",
-                        Icons.Default.Waves,
+                        Icons.Rounded.Waves,
                         selectedLayer.envelopeWarpType != EnvelopeWarpType.NONE ||
                             selectedLayer.puppetPins.isNotEmpty()
                     )
                 )
-                add(QuickBarItem("CLIP_MATTE", "Clip", Icons.Default.SubdirectoryArrowRight, hasClipMatte))
-                add(QuickBarItem("OVERLAY_FX", "Overlay", Icons.Default.Layers, hasOverlayFx))
-                add(QuickBarItem("CREATIVE_FX", "Blur / FX", Icons.Default.AutoFixNormal, hasCreativeFx))
-                add(QuickBarItem("BEZIER_MASK", "Poly Mask", Icons.Default.CropFree, selectedLayer.bezierMaskEnabled || bezierMaskEditMode))
-                add(QuickBarItem("PERSPECTIVE", "Persp.", Icons.Default.Transform, perspectiveEditMode || selectedLayer.perspectivePinModeActive))
-                add(QuickBarItem("STROKE", "Stroke", Icons.Default.BorderColor, selectedLayer.strokeWidth > 0f || selectedLayer.outerStrokeEnabled))
-                add(QuickBarItem("SHADOW", "Shadow", Icons.Default.BlurOn, selectedLayer.shadowEnabled))
-                add(QuickBarItem("REFLECTION", "Reflect", Icons.Default.Flip, selectedLayer.reflectionEnabled))
-                add(QuickBarItem("RELATIVE", "Rel Pos", Icons.Default.AlignHorizontalCenter))
-                add(QuickBarItem("REL_SIZE", "Rel Size", Icons.Default.AspectRatio))
-                add(QuickBarItem("REPEAT", "Repeat", Icons.Default.AutoAwesomeMotion))
-                add(QuickBarItem("MAGNET", "Magnet", Icons.Default.GridOn, magnetSnapEnabled))
-                add(QuickBarItem("CANVAS_BG", "Canvas BG", Icons.Default.Wallpaper, artboardBgType != ArtboardBackgroundType.SOLID))
+                add(QuickBarItem("CLIP_MATTE", "Clip", Icons.Rounded.SubdirectoryArrowRight, hasClipMatte))
+                add(QuickBarItem("OVERLAY_FX", "Overlay", Icons.Rounded.Layers, hasOverlayFx))
+                add(QuickBarItem("CREATIVE_FX", "Blur / FX", Icons.Rounded.AutoFixNormal, hasCreativeFx))
+                add(QuickBarItem("BEZIER_MASK", "Poly Mask", Icons.Rounded.CropFree, selectedLayer.bezierMaskEnabled || bezierMaskEditMode))
+                add(QuickBarItem("PERSPECTIVE", "Persp.", Icons.Rounded.Transform, perspectiveEditMode || selectedLayer.perspectivePinModeActive))
+                add(QuickBarItem("STROKE", "Stroke", Icons.Rounded.BorderColor, selectedLayer.strokeWidth > 0f || selectedLayer.outerStrokeEnabled))
+                add(QuickBarItem("SHADOW", "Shadow", Icons.Rounded.BlurOn, selectedLayer.shadowEnabled))
+                add(QuickBarItem("REFLECTION", "Reflect", Icons.Rounded.Flip, selectedLayer.reflectionEnabled))
+                add(QuickBarItem("RELATIVE", "Rel Pos", Icons.Rounded.AlignHorizontalCenter))
+                add(QuickBarItem("REL_SIZE", "Rel Size", Icons.Rounded.AspectRatio))
+                add(QuickBarItem("REPEAT", "Repeat", Icons.Rounded.AutoAwesomeMotion))
+                add(QuickBarItem("MAGNET", "Magnet", Icons.Rounded.GridOn, magnetSnapEnabled))
+                add(QuickBarItem("CANVAS_BG", "Canvas BG", Icons.Rounded.Wallpaper, artboardBgType != ArtboardBackgroundType.SOLID))
             } else if (isGroup) {
-                add(QuickBarItem("LIVE_BOOLEAN", "Pathfinder", Icons.Default.JoinInner, selectedLayer.liveBooleanOp != LiveBooleanOperation.NONE))
-                add(QuickBarItem("CLIP_MATTE", "Clip", Icons.Default.SubdirectoryArrowRight, hasClipMatte))
-                add(QuickBarItem("POSITION", "Position", Icons.Default.OpenWith))
-                add(QuickBarItem("RELATIVE", "Rel Pos", Icons.Default.AlignHorizontalCenter))
-                add(QuickBarItem("REL_SIZE", "Rel Size", Icons.Default.AspectRatio))
-                add(QuickBarItem("SHADOW", "Shadow", Icons.Default.BlurOn, selectedLayer.shadowEnabled))
-                add(QuickBarItem("REFLECTION", "Reflect", Icons.Default.Flip, selectedLayer.reflectionEnabled))
-                add(QuickBarItem("REPEAT", "Repeat", Icons.Default.AutoAwesomeMotion))
-                add(QuickBarItem("MASK", "Mask", Icons.Default.Brush, selectedLayer.eraserPaths.isNotEmpty() || selectedLayer.maskInverted))
-                add(QuickBarItem("MAGNET", "Magnet", Icons.Default.GridOn, magnetSnapEnabled))
-                add(QuickBarItem("CANVAS_BG", "Canvas BG", Icons.Default.Wallpaper, artboardBgType != ArtboardBackgroundType.SOLID))
+                add(QuickBarItem("LIVE_BOOLEAN", "Pathfinder", Icons.Rounded.JoinInner, selectedLayer.liveBooleanOp != LiveBooleanOperation.NONE))
+                add(QuickBarItem("CLIP_MATTE", "Clip", Icons.Rounded.SubdirectoryArrowRight, hasClipMatte))
+                add(QuickBarItem("POSITION", "Position", Icons.Rounded.OpenWith))
+                add(QuickBarItem("RELATIVE", "Rel Pos", Icons.Rounded.AlignHorizontalCenter))
+                add(QuickBarItem("REL_SIZE", "Rel Size", Icons.Rounded.AspectRatio))
+                add(QuickBarItem("SHADOW", "Shadow", Icons.Rounded.BlurOn, selectedLayer.shadowEnabled))
+                add(QuickBarItem("REFLECTION", "Reflect", Icons.Rounded.Flip, selectedLayer.reflectionEnabled))
+                add(QuickBarItem("REPEAT", "Repeat", Icons.Rounded.AutoAwesomeMotion))
+                add(QuickBarItem("MASK", "Mask", Icons.Rounded.Brush, selectedLayer.eraserPaths.isNotEmpty() || selectedLayer.maskInverted))
+                add(QuickBarItem("MAGNET", "Magnet", Icons.Rounded.GridOn, magnetSnapEnabled))
+                add(QuickBarItem("CANVAS_BG", "Canvas BG", Icons.Rounded.Wallpaper, artboardBgType != ArtboardBackgroundType.SOLID))
             } else {
                 // Vector Shapes, Paths, and Text
                 val isProceduralShape = isVectorShapeOrPath && layerType != LayerType.PATH
@@ -175,7 +175,7 @@ fun PixelLabQuickBar(
                     kotlin.math.abs(selectedLayer.skewY) > 0.5f ||
                     selectedLayer.puppetPins.isNotEmpty()
                 if (isText) {
-                    add(QuickBarItem("STYLES", "Styles", Icons.Default.AutoAwesome))
+                    add(QuickBarItem("STYLES", "Styles", Icons.Rounded.AutoAwesome))
                 }
                 if (isProceduralShape) {
                     val hasShapeCustom = selectedLayer.cornerRadius > 0.5f ||
@@ -183,15 +183,15 @@ fun PixelLabQuickBar(
                         selectedLayer.sweepAngle < 359.5f ||
                         selectedLayer.vertexRounding > 0.01f ||
                         !selectedLayer.shapeParams.isDefault()
-                    add(QuickBarItem("SHAPE_GEOMETRY", "Shape", Icons.Default.RoundedCorner, hasShapeCustom))
+                    add(QuickBarItem("SHAPE_GEOMETRY", "Shape", Icons.Rounded.RoundedCorner, hasShapeCustom))
                 } else if (layerType == LayerType.PATH) {
-                    add(QuickBarItem("PATH_NODES", "Nodes", Icons.Default.Timeline, selectedLayer.pathNodes.isNotEmpty()))
+                    add(QuickBarItem("PATH_NODES", "Nodes", Icons.Rounded.Timeline, selectedLayer.pathNodes.isNotEmpty()))
                 }
                 add(
                     QuickBarItem(
                         "FILL_COLOR",
                         "Color",
-                        Icons.Default.Palette,
+                        Icons.Rounded.Palette,
                         selectedLayer.fillEnabled && selectedLayer.fillType == FillType.SOLID
                     )
                 )
@@ -199,29 +199,29 @@ fun PixelLabQuickBar(
                     QuickBarItem(
                         "GRADIENT",
                         "Gradient",
-                        Icons.Default.Gradient,
+                        Icons.Rounded.Gradient,
                         selectedLayer.freeformGradientEnabled ||
                             selectedLayer.fillType == FillType.LINEAR_GRADIENT ||
                             selectedLayer.fillType == FillType.RADIAL_GRADIENT ||
                             selectedLayer.fillType == FillType.SWEEP_GRADIENT
                     )
                 )
-                add(QuickBarItem("POSITION", "Position", Icons.Default.OpenWith))
+                add(QuickBarItem("POSITION", "Position", Icons.Rounded.OpenWith))
                 if (isText) {
-                    add(QuickBarItem("FONT", "Font", Icons.Default.FontDownload, selectedLayer.fontName != "Inter"))
-                    add(QuickBarItem("TEXT_SIZE", "Size", Icons.Default.TextFields))
+                    add(QuickBarItem("FONT", "Font", Icons.Rounded.FontDownload, selectedLayer.fontName != "Inter"))
+                    add(QuickBarItem("TEXT_SIZE", "Size", Icons.Rounded.TextFields))
                     val hasCharacterFx = selectedLayer.letterSpacing != 0f ||
                         selectedLayer.lineSpacing != 1.15f ||
                         selectedLayer.textCase != TextCaseMode.NORMAL ||
                         selectedLayer.textScaleX != 1f ||
                         selectedLayer.textScaleY != 1f ||
                         selectedLayer.baselineShift != 0f
-                    add(QuickBarItem("CHARACTER", "Character", Icons.Default.SpaceBar, hasCharacterFx))
+                    add(QuickBarItem("CHARACTER", "Character", Icons.Rounded.SpaceBar, hasCharacterFx))
                     add(
                         QuickBarItem(
                             "WORD_STYLE",
                             "Word Style",
-                            Icons.Default.FormatColorText,
+                            Icons.Rounded.FormatColorText,
                             selectedLayer.textSpans.isNotEmpty()
                         )
                     )
@@ -229,7 +229,7 @@ fun PixelLabQuickBar(
                         QuickBarItem(
                             "TEXT_STYLE",
                             "Style",
-                            Icons.Default.FormatSize,
+                            Icons.Rounded.FormatSize,
                             selectedLayer.isBold || selectedLayer.isItalic || selectedLayer.isUnderline || selectedLayer.textBgEnabled
                         )
                     )
@@ -237,7 +237,7 @@ fun PixelLabQuickBar(
                         QuickBarItem(
                             "PADDING",
                             "Padding",
-                            Icons.AutoMirrored.Filled.FormatIndentIncrease,
+                            Icons.AutoMirrored.Rounded.FormatIndentIncrease,
                             selectedLayer.textPaddingLeft > 0f || selectedLayer.textPaddingRight > 0f
                         )
                     )
@@ -245,18 +245,18 @@ fun PixelLabQuickBar(
                         QuickBarItem(
                             "CURVE",
                             "Curve",
-                            Icons.Default.Gesture,
+                            Icons.Rounded.Gesture,
                             kotlin.math.abs(selectedLayer.curveValue) > 0.5f || selectedLayer.textPathPreset != TextPathPreset.NONE
                         )
                     )
                 }
-                add(QuickBarItem("WARP_SKEW", "Warp & Skew", Icons.Default.Waves, hasWarpOrSkew))
-                add(QuickBarItem("INTERTWINE", "Intertwine", Icons.Default.AllInclusive, selectedLayer.intertwineZones.isNotEmpty()))
+                add(QuickBarItem("WARP_SKEW", "Warp & Skew", Icons.Rounded.Waves, hasWarpOrSkew))
+                add(QuickBarItem("INTERTWINE", "Intertwine", Icons.Rounded.AllInclusive, selectedLayer.intertwineZones.isNotEmpty()))
                 add(
                     QuickBarItem(
                         "TEXTURE",
                         "Texture",
-                        Icons.Default.Texture,
+                        Icons.Rounded.Texture,
                         selectedLayer.fillType == FillType.TEXTURE
                     )
                 )
@@ -264,7 +264,7 @@ fun PixelLabQuickBar(
                     QuickBarItem(
                         "STROKE",
                         "Stroke/Brush",
-                        Icons.Default.BorderColor,
+                        Icons.Rounded.BorderColor,
                         selectedLayer.strokeWidth > 0f || selectedLayer.outerStrokeEnabled || selectedLayer.vectorBrushMode != VectorBrushMode.NONE
                     )
                 )
@@ -272,7 +272,7 @@ fun PixelLabQuickBar(
                     QuickBarItem(
                         "BRUSH_STUDIO",
                         "Brushes",
-                        Icons.Default.Brush,
+                        Icons.Rounded.Brush,
                         selectedLayer.vectorBrushMode != VectorBrushMode.NONE
                     )
                 )
@@ -280,35 +280,35 @@ fun PixelLabQuickBar(
                     QuickBarItem(
                         "PATTERN_MAKER",
                         "Patterns",
-                        Icons.Default.AutoAwesomeMosaic,
+                        Icons.Rounded.AutoAwesomeMosaic,
                         selectedLayer.customPatternEnabled
                     )
                 )
-                add(QuickBarItem("RELATIVE", "Rel Pos", Icons.Default.AlignHorizontalCenter))
-                add(QuickBarItem("REL_SIZE", "Rel Size", Icons.Default.AspectRatio))
-                add(QuickBarItem("SHADOW", "Shadow", Icons.Default.BlurOn, selectedLayer.shadowEnabled))
-                add(QuickBarItem("INNER_SHADOW", "Inner FX", Icons.Default.FilterTiltShift, selectedLayer.innerShadowEnabled || selectedLayer.innerGlowEnabled || selectedLayer.satinEnabled))
+                add(QuickBarItem("RELATIVE", "Rel Pos", Icons.Rounded.AlignHorizontalCenter))
+                add(QuickBarItem("REL_SIZE", "Rel Size", Icons.Rounded.AspectRatio))
+                add(QuickBarItem("SHADOW", "Shadow", Icons.Rounded.BlurOn, selectedLayer.shadowEnabled))
+                add(QuickBarItem("INNER_SHADOW", "Inner FX", Icons.Rounded.FilterTiltShift, selectedLayer.innerShadowEnabled || selectedLayer.innerGlowEnabled || selectedLayer.satinEnabled))
                 if (selectedLayer.supportsTrue3D) {
-                    add(QuickBarItem("3D", "3D", Icons.Default.ViewInAr, selectedLayer.is3DEnabled))
-                    add(QuickBarItem("3D_SHADOW", "3D Shd", Icons.Default.WbShade, selectedLayer.shadow3DEnabled))
+                    add(QuickBarItem("3D", "3D", Icons.Rounded.ViewInAr, selectedLayer.is3DEnabled))
+                    add(QuickBarItem("3D_SHADOW", "3D Shd", Icons.Rounded.WbShade, selectedLayer.shadow3DEnabled))
                 }
-                add(QuickBarItem("EMBOSS", "Emboss", Icons.Default.LightMode, selectedLayer.embossEnabled))
-                add(QuickBarItem("REFLECTION", "Reflect", Icons.Default.Flip, selectedLayer.reflectionEnabled))
-                add(QuickBarItem("CLIP_MATTE", "Clip", Icons.Default.SubdirectoryArrowRight, hasClipMatte))
-                add(QuickBarItem("OVERLAY_FX", "Overlay", Icons.Default.Layers, hasOverlayFx))
+                add(QuickBarItem("EMBOSS", "Emboss", Icons.Rounded.LightMode, selectedLayer.embossEnabled))
+                add(QuickBarItem("REFLECTION", "Reflect", Icons.Rounded.Flip, selectedLayer.reflectionEnabled))
+                add(QuickBarItem("CLIP_MATTE", "Clip", Icons.Rounded.SubdirectoryArrowRight, hasClipMatte))
+                add(QuickBarItem("OVERLAY_FX", "Overlay", Icons.Rounded.Layers, hasOverlayFx))
                 if (isVectorShapeOrPath) {
-                    add(QuickBarItem("LIVE_BOOLEAN", "Pathfinder", Icons.Default.JoinInner, selectedCount >= 2))
-                    add(QuickBarItem("VECTOR_BLEND", "Blend", Icons.Default.AutoAwesome, false))
+                    add(QuickBarItem("LIVE_BOOLEAN", "Pathfinder", Icons.Rounded.JoinInner, selectedCount >= 2))
+                    add(QuickBarItem("VECTOR_BLEND", "Blend", Icons.Rounded.AutoAwesome, false))
                 }
-                add(QuickBarItem("REPEAT", "Repeat", Icons.Default.AutoAwesomeMotion))
-                add(QuickBarItem("CREATIVE_FX", "Blur / FX", Icons.Default.AutoFixNormal, hasCreativeFx))
-                add(QuickBarItem("MASK", "Mask", Icons.Default.Brush, selectedLayer.eraserPaths.isNotEmpty() || selectedLayer.maskInverted))
+                add(QuickBarItem("REPEAT", "Repeat", Icons.Rounded.AutoAwesomeMotion))
+                add(QuickBarItem("CREATIVE_FX", "Blur / FX", Icons.Rounded.AutoFixNormal, hasCreativeFx))
+                add(QuickBarItem("MASK", "Mask", Icons.Rounded.Brush, selectedLayer.eraserPaths.isNotEmpty() || selectedLayer.maskInverted))
                 if (isVectorShapeOrPath) {
-                    add(QuickBarItem("BEZIER_MASK", "Poly Mask", Icons.Default.CropFree, selectedLayer.bezierMaskEnabled || bezierMaskEditMode))
+                    add(QuickBarItem("BEZIER_MASK", "Poly Mask", Icons.Rounded.CropFree, selectedLayer.bezierMaskEnabled || bezierMaskEditMode))
                 }
-                add(QuickBarItem("PERSPECTIVE", "Persp.", Icons.Default.Transform, perspectiveEditMode))
-                add(QuickBarItem("MAGNET", "Magnet", Icons.Default.GridOn, magnetSnapEnabled))
-                add(QuickBarItem("CANVAS_BG", "Canvas BG", Icons.Default.Wallpaper, artboardBgType != ArtboardBackgroundType.SOLID))
+                add(QuickBarItem("PERSPECTIVE", "Persp.", Icons.Rounded.Transform, perspectiveEditMode))
+                add(QuickBarItem("MAGNET", "Magnet", Icons.Rounded.GridOn, magnetSnapEnabled))
+                add(QuickBarItem("CANVAS_BG", "Canvas BG", Icons.Rounded.Wallpaper, artboardBgType != ArtboardBackgroundType.SOLID))
             }
         }
     }
@@ -331,8 +331,8 @@ fun PixelLabQuickBar(
     Surface(
         shape = RoundedCornerShape(18.dp),
         color = colorScheme.surfaceContainerHigh.copy(alpha = 0.96f),
-        border = BorderStroke(1.dp, colorScheme.outlineVariant),
-        tonalElevation = 4.dp,
+        border = BorderStroke(0.5.dp, colorScheme.outlineVariant),
+        tonalElevation = 0.dp,
         modifier = modifier
             .widthIn(max = 640.dp)
             .testTag("pixellab_quick_bar")
@@ -429,7 +429,7 @@ fun PixelLabQuickBar(
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         Icon(
-                            imageVector = if (isExpanded) Icons.Default.UnfoldLess else Icons.Default.MoreHoriz,
+                            imageVector = if (isExpanded) Icons.Rounded.UnfoldLess else Icons.Rounded.MoreHoriz,
                             contentDescription = if (isExpanded) "Show Fewer Quick Actions" else "Show More Quick Actions",
                             tint = if (showAllActions) colorScheme.onSecondaryContainer else colorScheme.primary,
                             modifier = Modifier.size(16.dp)
@@ -501,7 +501,7 @@ fun PositionDPadPanel(
                         .size(48.dp)
                         .testTag("dpad_up")
                 ) {
-                    Icon(Icons.Default.KeyboardArrowUp, contentDescription = "Move Up")
+                    Icon(Icons.Rounded.KeyboardArrowUp, contentDescription = "Move Up")
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     FilledTonalIconButton(
@@ -510,7 +510,7 @@ fun PositionDPadPanel(
                             .size(48.dp)
                             .testTag("dpad_left")
                     ) {
-                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "Move Left")
+                        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, contentDescription = "Move Left")
                     }
                     FilledTonalIconButton(
                         onClick = { onNudge(0f, nudgeStepPx) },
@@ -518,7 +518,7 @@ fun PositionDPadPanel(
                             .size(48.dp)
                             .testTag("dpad_down")
                     ) {
-                        Icon(Icons.Default.KeyboardArrowDown, contentDescription = "Move Down")
+                        Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "Move Down")
                     }
                     FilledTonalIconButton(
                         onClick = { onNudge(nudgeStepPx, 0f) },
@@ -526,7 +526,7 @@ fun PositionDPadPanel(
                             .size(48.dp)
                             .testTag("dpad_right")
                     ) {
-                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "Move Right")
+                        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = "Move Right")
                     }
                 }
             }
@@ -627,8 +627,8 @@ fun PixelLabQuickTray(
         Surface(
             shape = RoundedCornerShape(20.dp),
             color = colorScheme.surfaceContainerHigh,
-            border = BorderStroke(1.dp, colorScheme.outlineVariant),
-            tonalElevation = 8.dp,
+            border = BorderStroke(0.5.dp, colorScheme.outlineVariant),
+            tonalElevation = 0.dp,
             modifier = Modifier
                 .fillMaxWidth()
                 .widthIn(max = 560.dp)
@@ -703,7 +703,7 @@ fun PixelLabQuickTray(
                             .testTag("pixellab_tray_close")
                     ) {
                         Icon(
-                            imageVector = Icons.Default.Close,
+                            imageVector = Icons.Rounded.Close,
                             contentDescription = "Close Quick Tray",
                             modifier = Modifier.size(18.dp)
                         )
@@ -751,7 +751,7 @@ fun PixelLabQuickTray(
                                     .heightIn(min = 44.dp)
                                     .testTag("quick_save_my_style")
                             ) {
-                                Icon(Icons.Default.BookmarkAdd, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Icon(Icons.Rounded.BookmarkAdd, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(4.dp))
                                 Text("Save Current", style = MaterialTheme.typography.labelSmall)
                             }
@@ -790,7 +790,7 @@ fun PixelLabQuickTray(
                                 .heightIn(min = 44.dp)
                                 .testTag("quick_crop_handles_button")
                         ) {
-                            Icon(Icons.Default.Crop, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Icon(Icons.Rounded.Crop, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(if (cropEditMode) "Done Cropping on Canvas" else "Drag Crop Handles on Canvas")
                         }
@@ -870,7 +870,7 @@ fun PixelLabQuickTray(
                                 onClick = { onIntent(EditorIntent.ToggleAspectLockSelected) },
                                 leadingIcon = {
                                     Icon(
-                                        imageVector = if (layer.aspectLocked) Icons.Default.Link else Icons.Default.LinkOff,
+                                        imageVector = if (layer.aspectLocked) Icons.Rounded.Link else Icons.Rounded.LinkOff,
                                         contentDescription = null,
                                         modifier = Modifier.size(16.dp)
                                     )
@@ -889,12 +889,12 @@ fun PixelLabQuickTray(
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             listOf(
-                                Triple(Icons.AutoMirrored.Filled.AlignHorizontalLeft, "Left", LayerAlignment.LEFT),
-                                Triple(Icons.Default.AlignHorizontalCenter, "Center H", LayerAlignment.CENTER_H),
-                                Triple(Icons.AutoMirrored.Filled.AlignHorizontalRight, "Right", LayerAlignment.RIGHT),
-                                Triple(Icons.Default.AlignVerticalTop, "Top", LayerAlignment.TOP),
-                                Triple(Icons.Default.AlignVerticalCenter, "Middle V", LayerAlignment.MIDDLE_V),
-                                Triple(Icons.Default.AlignVerticalBottom, "Bottom", LayerAlignment.BOTTOM)
+                                Triple(Icons.AutoMirrored.Rounded.AlignHorizontalLeft, "Left", LayerAlignment.LEFT),
+                                Triple(Icons.Rounded.AlignHorizontalCenter, "Center H", LayerAlignment.CENTER_H),
+                                Triple(Icons.AutoMirrored.Rounded.AlignHorizontalRight, "Right", LayerAlignment.RIGHT),
+                                Triple(Icons.Rounded.AlignVerticalTop, "Top", LayerAlignment.TOP),
+                                Triple(Icons.Rounded.AlignVerticalCenter, "Middle V", LayerAlignment.MIDDLE_V),
+                                Triple(Icons.Rounded.AlignVerticalBottom, "Bottom", LayerAlignment.BOTTOM)
                             ).forEach { (icon, desc, align) ->
                                 FilledTonalIconButton(
                                     onClick = { onIntent(EditorIntent.ApplyRelativePosition(align)) },
@@ -924,7 +924,7 @@ fun PixelLabQuickTray(
                                 onClick = { onIntent(EditorIntent.ToggleAspectLockSelected) },
                                 leadingIcon = {
                                     Icon(
-                                        imageVector = if (layer.aspectLocked) Icons.Default.Link else Icons.Default.LinkOff,
+                                        imageVector = if (layer.aspectLocked) Icons.Rounded.Link else Icons.Rounded.LinkOff,
                                         contentDescription = null,
                                         modifier = Modifier.size(16.dp)
                                     )
@@ -1204,7 +1204,7 @@ fun PixelLabQuickTray(
                                     .heightIn(min = 48.dp)
                                     .testTag("quick_pick_photo_texture")
                             ) {
-                                Icon(Icons.Default.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Icon(Icons.Rounded.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text("Pick Photo")
                             }
@@ -1269,7 +1269,7 @@ fun PixelLabQuickTray(
                                 .heightIn(min = 42.dp)
                                 .testTag("quick_gradient_handles_button")
                         ) {
-                            Icon(Icons.Default.Gradient, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Icon(Icons.Rounded.Gradient, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
                                 if (gradientHandleEditMode) "Done Gradient Handles" else "Drag Gradient on Canvas",
@@ -1742,10 +1742,10 @@ fun PixelLabQuickTray(
                             InspectorSlider(layer.embossAngle, 0f, 360f, { onUpdateLayer(layer.copy(embossAngle = it)) })
                             InspectorPropertyLabel("Bevel (${layer.embossBevel.roundToInt()}px)")
                             InspectorSlider(layer.embossBevel, 1f, 30f, { onUpdateLayer(layer.copy(embossBevel = it)) })
-                            InspectorPropertyLabel("Intensity (${(layer.embossIntensity * 100).roundToInt()}%)")
-                            InspectorSlider(layer.embossIntensity, 0f, 1f, { onUpdateLayer(layer.copy(embossIntensity = it)) })
-                            InspectorPropertyLabel("Specular (${(layer.embossSpecular * 100).roundToInt()}%)")
-                            InspectorSlider(layer.embossSpecular, 0f, 1f, { onUpdateLayer(layer.copy(embossSpecular = it)) })
+                            InspectorPropertyLabel("Intensity (${layer.embossIntensity.roundToInt()}%)")
+                            InspectorSlider(layer.embossIntensity.coerceIn(0f, 100f), 0f, 100f, { onUpdateLayer(layer.copy(embossIntensity = it)) })
+                            InspectorPropertyLabel("Specular (${layer.embossSpecular.roundToInt()}%)")
+                            InspectorSlider(layer.embossSpecular.coerceIn(0f, 100f), 0f, 100f, { onUpdateLayer(layer.copy(embossSpecular = it)) })
                         }
                     }
 
@@ -1876,7 +1876,7 @@ fun PixelLabQuickTray(
                                 .heightIn(min = 48.dp)
                                 .testTag("quick_open_mask_brush")
                         ) {
-                            Icon(Icons.Default.Brush, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Icon(Icons.Rounded.Brush, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(8.dp))
                             Text("Launch Mask Brush Bar")
                         }
@@ -1938,7 +1938,7 @@ fun PixelLabQuickTray(
                                 .heightIn(min = 44.dp)
                                 .testTag("quick_erase_color_eyedropper")
                         ) {
-                            Icon(Icons.Default.Colorize, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Icon(Icons.Rounded.Colorize, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(8.dp))
                             Text("Pick Target Color from Canvas")
                         }
@@ -2068,7 +2068,7 @@ fun PixelLabQuickTray(
                                         .heightIn(min = 48.dp)
                                         .testTag("quick_canvas_bg_pick_photo")
                                 ) {
-                                    Icon(Icons.Default.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Icon(Icons.Rounded.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
                                     Spacer(modifier = Modifier.width(8.dp))
                                     Text(if (artboardImageUri.isNullOrEmpty()) "Pick Canvas Photo" else "Change Canvas Photo")
                                 }
@@ -2105,7 +2105,7 @@ private fun QuickShapeGeometryTray(
             .heightIn(min = 48.dp)
             .testTag("quick_convert_shape_to_path")
     ) {
-        Icon(Icons.Default.Timeline, contentDescription = null, modifier = Modifier.size(16.dp))
+        Icon(Icons.Rounded.Timeline, contentDescription = null, modifier = Modifier.size(16.dp))
         Spacer(modifier = Modifier.width(6.dp))
         Text("Convert Shape to Editable Path", style = MaterialTheme.typography.labelSmall)
     }
@@ -2276,6 +2276,32 @@ private fun QuickWarpSkewTray(
             modifier = Modifier.testTag("quick_perspective_pin_switch")
         )
     }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        PerspectiveMockupPreset.entries.forEach { preset ->
+            FilterChip(
+                selected = layer.mockupPreset == preset && preset != PerspectiveMockupPreset.FREEFORM,
+                onClick = { onIntent(EditorIntent.ApplyPerspectiveMockupPreset(layer.id, preset)) },
+                label = { Text(preset.label, style = MaterialTheme.typography.labelSmall) },
+                modifier = Modifier.testTag("quick_mockup_preset_${preset.name.lowercase()}")
+            )
+        }
+    }
+    if (layer.mockupSurfaceShading > 0.01f || layer.mockupPreset != PerspectiveMockupPreset.FREEFORM) {
+        InspectorPropertyLabel("Surface Shading (${(layer.mockupSurfaceShading * 100).roundToInt()}%)")
+        InspectorSlider(
+            value = layer.mockupSurfaceShading,
+            min = 0f,
+            max = 1f,
+            onValueChange = { shading ->
+                onUpdateLayer(layer.updateProStyle { copy(mockupSurfaceShading = shading) })
+            }
+        )
+    }
 }
 
 @Composable
@@ -2320,7 +2346,7 @@ private fun QuickLiveBooleanTray(
                 .heightIn(min = 42.dp)
                 .testTag("quick_expand_boolean_to_path_button")
         ) {
-            Icon(Icons.Default.Timeline, contentDescription = null, modifier = Modifier.size(16.dp))
+            Icon(Icons.Rounded.Timeline, contentDescription = null, modifier = Modifier.size(16.dp))
             Spacer(modifier = Modifier.width(6.dp))
             Text("Expand Live Boolean to Editable Path", style = MaterialTheme.typography.labelMedium)
         }
@@ -2366,7 +2392,7 @@ private fun QuickIntertwineWeaveTray(
                 .heightIn(min = 42.dp)
                 .testTag("quick_auto_intertwine_btn")
         ) {
-            Icon(Icons.Default.AllInclusive, contentDescription = null, modifier = Modifier.size(16.dp))
+            Icon(Icons.Rounded.AllInclusive, contentDescription = null, modifier = Modifier.size(16.dp))
             Spacer(modifier = Modifier.width(6.dp))
             Text("Auto-Weave Crossing", style = MaterialTheme.typography.labelSmall)
         }
@@ -2469,7 +2495,7 @@ private fun QuickImageTraceTray(
             .heightIn(min = 44.dp)
             .testTag("quick_run_image_trace_btn")
     ) {
-        Icon(Icons.Default.Polyline, contentDescription = null, modifier = Modifier.size(18.dp))
+        Icon(Icons.Rounded.Polyline, contentDescription = null, modifier = Modifier.size(18.dp))
         Spacer(modifier = Modifier.width(8.dp))
         Text("Trace Bitmap to Editable Vector Paths (${colorCount.roundToInt()} Colors)")
     }
@@ -2500,7 +2526,7 @@ private fun QuickFontTray(
                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
                 modifier = Modifier.height(32.dp)
             ) {
-                Icon(Icons.Default.UploadFile, contentDescription = null, modifier = Modifier.size(14.dp))
+                Icon(Icons.Rounded.UploadFile, contentDescription = null, modifier = Modifier.size(14.dp))
                 Spacer(modifier = Modifier.width(4.dp))
                 Text("Import .TTF", style = MaterialTheme.typography.labelSmall)
             }
@@ -2559,11 +2585,11 @@ private fun QuickTextSizeTray(
     onUpdateLayer: (DesignLayer) -> Unit
 ) {
     fun resizeTextWithBounds(newFontSize: Float) {
-        val coerced = newFontSize.coerceIn(8f, 240f)
-        val oldFont = layer.textSize.coerceAtLeast(8f)
+        val coerced = newFontSize.coerceAtLeast(1f)
+        val oldFont = layer.textSize.coerceAtLeast(1f)
         val ratio = coerced / oldFont
-        val scaledWidth = (layer.width * ratio).coerceIn(48f, 3600f)
-        val scaledHeight = (layer.height * ratio).coerceIn(28f, 2400f)
+        val scaledWidth = (layer.width * ratio).coerceIn(48f, 16384f)
+        val scaledHeight = (layer.height * ratio).coerceIn(28f, 16384f)
         onUpdateLayer(
             layer.copy(
                 textSize = coerced,
@@ -2574,25 +2600,42 @@ private fun QuickTextSizeTray(
     }
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        InspectorPropertyLabel("Font Size (${layer.textSize.roundToInt()}pt)")
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            listOf(24f, 40f, 64f, 96f, 128f).forEach { presetSize ->
-                FilterChip(
-                    selected = layer.textSize.roundToInt() == presetSize.toInt(),
-                    onClick = { resizeTextWithBounds(presetSize) },
-                    label = { Text("${presetSize.toInt()}", style = MaterialTheme.typography.labelSmall) }
-                )
-            }
+        Column(modifier = Modifier.weight(1f)) {
+            InspectorPropertyLabel("Font Size (${layer.textSize.roundToInt()}pt · Uncapped)")
+        }
+        Box(modifier = Modifier.width(88.dp)) {
+            InspectorNumberInput(
+                value = layer.textSize,
+                onValueChange = { if (it >= 1f) resizeTextWithBounds(it) },
+                modifier = Modifier.testTag("quick_text_size_input")
+            )
         }
     }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        listOf(24f, 48f, 96f, 160f, 280f, 420f).forEach { presetSize ->
+            FilterChip(
+                selected = layer.textSize.roundToInt() == presetSize.toInt(),
+                onClick = { resizeTextWithBounds(presetSize) },
+                label = { Text("${presetSize.toInt()}", style = MaterialTheme.typography.labelSmall) },
+                modifier = Modifier.testTag("quick_text_size_preset_${presetSize.toInt()}")
+            )
+        }
+    }
+    val dynamicMax = maxOf(500f, layer.textSize * 1.5f)
     InspectorSlider(
         value = layer.textSize,
-        min = 12f,
-        max = 200f,
-        onValueChange = { resizeTextWithBounds(it) }
+        min = 1f,
+        max = dynamicMax,
+        onValueChange = { resizeTextWithBounds(it) },
+        modifier = Modifier.testTag("quick_text_size_slider")
     )
 }
 
@@ -2717,7 +2760,7 @@ private fun QuickClipMatteTray(
                 .heightIn(min = 44.dp)
                 .testTag("quick_make_clipping_mask_group")
         ) {
-            Icon(Icons.Default.CropFree, contentDescription = null, modifier = Modifier.size(18.dp))
+            Icon(Icons.Rounded.CropFree, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(modifier = Modifier.width(8.dp))
             Text("Make Clipping Mask (Top Object Clips Selection)")
         }
@@ -2838,7 +2881,7 @@ private fun QuickVectorBlendTray(
             .heightIn(min = 44.dp)
             .testTag("quick_generate_vector_blend")
     ) {
-        Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
+        Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
         Spacer(modifier = Modifier.width(8.dp))
         Text("Generate Vector Blend (${steps.roundToInt()} Steps)")
     }
@@ -2881,7 +2924,7 @@ private fun QuickTrue3DStudioTray(
                     .heightIn(min = 48.dp)
                     .testTag("quick_3d_gizmo_toggle")
             ) {
-                Icon(Icons.Default.ViewInAr, contentDescription = null, modifier = Modifier.size(18.dp))
+                Icon(Icons.Rounded.ViewInAr, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
                     if (gizmo3DActive) "Hide 3D Trackball" else "3D Trackball Gizmo",
@@ -2982,11 +3025,26 @@ private fun QuickTrue3DStudioTray(
                 InspectorSlider(
                     value = layer.inflateVolume,
                     min = 0.1f,
-                    max = 1.5f,
+                    max = 2.0f,
                     onValueChange = { vol -> onUpdateLayer(layer.updateProStyle { copy(inflateVolume = vol) }) }
                 )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    listOf(0.5f to "Soft", 1.0f to "Plump", 1.5f to "Balloon", 2.0f to "Mega").forEach { (preset, lbl) ->
+                        FilterChip(
+                            selected = kotlin.math.abs(layer.inflateVolume - preset) < 0.08f,
+                            onClick = { onUpdateLayer(layer.updateProStyle { copy(inflateVolume = preset) }) },
+                            label = { Text("$lbl ${(preset * 100).roundToInt()}%", style = MaterialTheme.typography.labelSmall) },
+                            modifier = Modifier.testTag("quick_3d_inflate_preset_${(preset * 100).roundToInt()}")
+                        )
+                    }
+                }
                 InspectorPropertyLabel("Pillow Thickness (${layer.depth3D.roundToInt()}px)")
-                InspectorSlider(layer.depth3D, 4f, 90f, { onUpdateLayer(layer.copy(depth3D = it)) })
+                InspectorSlider(layer.depth3D, 4f, 140f, { onUpdateLayer(layer.copy(depth3D = it)) })
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     InspectorPropertyLabel("Inflate Both Sides (Full 3D Pillow)", modifier = Modifier.weight(1f))
                     Switch(

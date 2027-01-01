@@ -22,21 +22,25 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.clickable
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.FolderOpen
-import androidx.compose.material.icons.filled.IosShare
-import androidx.compose.material.icons.filled.Link
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.IosShare
+import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
@@ -106,6 +110,7 @@ fun ExportDialog(
     var lowRamTiledPng by remember {
         mutableStateOf((artboardWidth * 2f) >= 2048f || (artboardHeight * 2f) >= 2048f)
     }
+    var showAdvancedOptions by remember { mutableStateOf(false) }
     var gifFrameDelayMs by remember { mutableStateOf(450) }
     var gifLoopForever by remember { mutableStateOf(true) }
     var gifCrossFadeSteps by remember { mutableStateOf(0) }
@@ -290,10 +295,10 @@ fun ExportDialog(
                 .fillMaxWidth(0.90f)
                 .widthIn(max = 520.dp)
                 .testTag("export_dialog"),
-            shape = MaterialTheme.shapes.extraLarge,
-            color = colorScheme.surfaceContainerHigh,
-            border = BorderStroke(1.dp, colorScheme.outlineVariant),
-            tonalElevation = 6.dp
+            shape = RoundedCornerShape(24.dp),
+            color = colorScheme.background,
+            border = BorderStroke(0.5.dp, colorScheme.outlineVariant),
+            tonalElevation = 0.dp
         ) {
             Column(
                 modifier = Modifier
@@ -308,7 +313,7 @@ fun ExportDialog(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
-                        imageVector = Icons.Default.IosShare,
+                        imageVector = Icons.Rounded.IosShare,
                         contentDescription = null,
                         tint = colorScheme.primary,
                         modifier = Modifier.size(22.dp)
@@ -320,19 +325,42 @@ fun ExportDialog(
                         color = colorScheme.onSurface,
                         modifier = Modifier.weight(1f)
                     )
+                    if (!isExporting && exportOutcome == null && selectedFormat != "PVECT" && selectedFormat != "SVG") {
+                        val headerOutW = (artboardWidth * scaleDpi).roundToInt().coerceAtLeast(1)
+                        val headerOutH = (artboardHeight * scaleDpi).roundToInt().coerceAtLeast(1)
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = colorScheme.surfaceContainerLowest,
+                            border = BorderStroke(0.75.dp, colorScheme.outlineVariant.copy(alpha = 0.65f)),
+                            modifier = Modifier.padding(end = 4.dp)
+                        ) {
+                            Text(
+                                text = "${headerOutW}×${headerOutH} px",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontFamily = MonoFontFamily,
+                                color = colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                            )
+                        }
+                    }
                     if (!isExporting) {
                         IconButton(
                             onClick = onDismiss,
                             modifier = Modifier.testTag("export_close_button")
                         ) {
                             Icon(
-                                imageVector = Icons.Default.Close,
+                                imageVector = Icons.Rounded.Close,
                                 contentDescription = "Close export dialog",
                                 tint = colorScheme.onSurfaceVariant
                             )
                         }
                     }
                 }
+
+                HorizontalDivider(
+                    thickness = 0.75.dp,
+                    color = colorScheme.outlineVariant.copy(alpha = 0.55f)
+                )
 
                 val completedOutcome = exportOutcome
                 if (completedOutcome != null && !isExporting) {
@@ -356,24 +384,35 @@ fun ExportDialog(
                     )
                 } else if (!isExporting) {
                     // Expressive Format Selector (PNG/JPG/WEBP/GIF + SVG/PDF/.pvect)
-                    ExpressiveConnectedToggleGroup(
-                        options = listOf("PNG", "JPG", "WEBP", "GIF"),
-                        selectedOption = selectedFormat,
-                        onSelect = { selectedFormat = it },
-                        labelProvider = { it },
-                        testTagPrefix = "export_format"
-                    )
-                    ExpressiveConnectedToggleGroup(
-                        options = listOf("SVG", "PDF", "PSD", "PVECT"),
-                        selectedOption = selectedFormat,
-                        onSelect = { selectedFormat = it },
-                        labelProvider = { if (it == "PVECT") ".pvect" else it },
-                        testTagPrefix = "export_format"
-                    )
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "Format",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colorScheme.onSurfaceVariant
+                        )
+                        ExpressiveConnectedToggleGroup(
+                            options = listOf("PNG", "JPG", "WEBP", "GIF"),
+                            selectedOption = selectedFormat,
+                            onSelect = { selectedFormat = it },
+                            labelProvider = { it },
+                            testTagPrefix = "export_format"
+                        )
+                        ExpressiveConnectedToggleGroup(
+                            options = listOf("SVG", "PDF", "PSD", "PVECT"),
+                            selectedOption = selectedFormat,
+                            onSelect = { selectedFormat = it },
+                            labelProvider = { if (it == "PVECT") ".pvect" else it },
+                            testTagPrefix = "export_format"
+                        )
+                    }
 
                     if (artboards.size > 1 && selectedFormat != "PVECT" && selectedFormat != "GIF") {
                         Surface(
-                            color = colorScheme.surfaceContainerLow,
+                            color = colorScheme.surfaceContainerLowest,
+                            border = BorderStroke(0.75.dp, colorScheme.outlineVariant.copy(alpha = 0.65f)),
                             shape = MaterialTheme.shapes.medium,
                             modifier = Modifier.fillMaxWidth()
                         ) {
@@ -408,7 +447,8 @@ fun ExportDialog(
                         }
                         if (exportAllPages && selectedFormat != "PDF") {
                             Surface(
-                                color = colorScheme.surfaceContainerLow,
+                                color = colorScheme.surfaceContainerLowest,
+                                border = BorderStroke(0.75.dp, colorScheme.outlineVariant.copy(alpha = 0.65f)),
                                 shape = MaterialTheme.shapes.medium,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
@@ -440,61 +480,10 @@ fun ExportDialog(
                         }
                     }
 
-                    if (selectedFormat == "PDF" || selectedFormat == "PNG") {
-                        Surface(
-                            color = colorScheme.surfaceContainerLow,
-                            shape = MaterialTheme.shapes.medium,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                                ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = "Print Bleed & Crop Marks",
-                                            style = MaterialTheme.typography.titleSmall,
-                                            color = colorScheme.onSurface
-                                        )
-                                        Text(
-                                            text = "Adds press-ready trim marks and bleed area.",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                    Switch(
-                                        checked = pdfCropMarks,
-                                        onCheckedChange = { pdfCropMarks = it },
-                                        modifier = Modifier.testTag("export_pdf_crop_marks_switch")
-                                    )
-                                }
-                                if (pdfCropMarks) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween
-                                    ) {
-                                        Text("Bleed Margin", style = MaterialTheme.typography.labelMedium)
-                                        Text("${pdfBleedPx.roundToInt()} px", style = MaterialTheme.typography.labelMedium, fontFamily = MonoFontFamily, color = colorScheme.primary)
-                                    }
-                                    StudioSlider(
-                                        value = pdfBleedPx,
-                                        onValueChange = { pdfBleedPx = it },
-                                        valueRange = 0f..36f,
-                                        modifier = Modifier.fillMaxWidth().testTag("export_pdf_bleed_slider")
-                                    )
-                                }
-                            }
-                        }
-                    }
-
                     if (selectedFormat == "GIF") {
                         Surface(
-                            color = colorScheme.surfaceContainerLow,
+                            color = colorScheme.surfaceContainerLowest,
+                            border = BorderStroke(0.75.dp, colorScheme.outlineVariant.copy(alpha = 0.65f)),
                             shape = MaterialTheme.shapes.medium,
                             modifier = Modifier.fillMaxWidth()
                         ) {
@@ -516,11 +505,11 @@ fun ExportDialog(
                                         FilledTonalIconButton(
                                             onClick = { gifPlaying = !gifPlaying },
                                             modifier = Modifier
-                                                .size(34.dp)
+                                                .size(48.dp)
                                                 .testTag("export_gif_play_pause_btn")
                                         ) {
                                             Icon(
-                                                imageVector = if (gifPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                                                imageVector = if (gifPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                                                 contentDescription = if (gifPlaying) "Pause GIF preview" else "Play GIF preview",
                                                 modifier = Modifier.size(18.dp)
                                             )
@@ -724,7 +713,8 @@ fun ExportDialog(
                     } else if (selectedFormat != "JPG" && selectedFormat != "GIF") {
                         // Transparent Background Switch Card (JPG does not support alpha)
                         Surface(
-                            color = colorScheme.surfaceContainerLow,
+                            color = colorScheme.surfaceContainerLowest,
+                            border = BorderStroke(0.75.dp, colorScheme.outlineVariant.copy(alpha = 0.65f)),
                             shape = MaterialTheme.shapes.medium,
                             modifier = Modifier.fillMaxWidth()
                         ) {
@@ -749,6 +739,14 @@ fun ExportDialog(
                                 Switch(
                                     checked = transparentBg,
                                     onCheckedChange = { transparentBg = it },
+                                    colors = SwitchDefaults.colors(
+                                        checkedThumbColor = Color.White,
+                                        checkedTrackColor = colorScheme.primary,
+                                        checkedBorderColor = Color.Transparent,
+                                        uncheckedThumbColor = Color.White,
+                                        uncheckedTrackColor = colorScheme.surfaceVariant,
+                                        uncheckedBorderColor = Color.Transparent
+                                    ),
                                     modifier = Modifier.testTag("export_transparent_switch")
                                 )
                             }
@@ -760,7 +758,8 @@ fun ExportDialog(
                         val outH = (artboardHeight * scaleDpi).roundToInt().coerceAtLeast(1)
                         val estLabel = estimateExportFileSizeLabel(outW, outH, selectedFormat, compressionQuality)
                         Surface(
-                            color = colorScheme.surfaceContainerLow,
+                            color = colorScheme.surfaceContainerLowest,
+                            border = BorderStroke(0.75.dp, colorScheme.outlineVariant.copy(alpha = 0.65f)),
                             shape = MaterialTheme.shapes.medium,
                             modifier = Modifier.fillMaxWidth()
                         ) {
@@ -871,7 +870,7 @@ fun ExportDialog(
                                 )
 
                                 Icon(
-                                    imageVector = Icons.Default.Link,
+                                    imageVector = Icons.Rounded.Link,
                                     contentDescription = "Aspect Ratio Locked",
                                     tint = colorScheme.primary,
                                     modifier = Modifier.size(20.dp)
@@ -892,18 +891,140 @@ fun ExportDialog(
                                 )
                             }
                         }
+                    }
 
-                        if (selectedFormat == "PNG" || selectedFormat == "WEBP") {
+                    if (selectedFormat == "PNG" || selectedFormat == "WEBP" || selectedFormat == "PDF") {
+                        Surface(
+                            shape = MaterialTheme.shapes.medium,
+                            color = colorScheme.surfaceContainerLowest,
+                            border = BorderStroke(0.75.dp, colorScheme.outlineVariant.copy(alpha = 0.65f)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(MaterialTheme.shapes.medium)
+                                .clickable { showAdvancedOptions = !showAdvancedOptions }
+                                .testTag("export_advanced_options_toggle")
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
+                                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Advanced Export Options",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = when (selectedFormat) {
+                                            "PDF" -> "Bleed, crop marks, CMYK proof & ink check"
+                                            "WEBP" -> "Multi-scale 1x / 2x / 3x .zip bundle"
+                                            else -> "Print DPI, tiled 4K PNG, batch & preflight"
+                                        },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                Icon(
+                                    imageVector = if (showAdvancedOptions) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                                    contentDescription = if (showAdvancedOptions) "Collapse advanced export options" else "Expand advanced export options",
+                                    tint = colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+
+                    if (showAdvancedOptions && (selectedFormat == "PDF" || selectedFormat == "PNG")) {
+                        Surface(
+                            color = colorScheme.surfaceContainerLowest,
+                            border = BorderStroke(0.75.dp, colorScheme.outlineVariant.copy(alpha = 0.65f)),
+                            shape = MaterialTheme.shapes.medium,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "Print Bleed & Crop Marks",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            color = colorScheme.onSurface
+                                        )
+                                        Text(
+                                            text = "Adds press-ready trim marks and bleed area.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    Switch(
+                                        checked = pdfCropMarks,
+                                        onCheckedChange = { pdfCropMarks = it },
+                                        colors = SwitchDefaults.colors(
+                                            checkedThumbColor = Color.White,
+                                            checkedTrackColor = colorScheme.primary,
+                                            checkedBorderColor = Color.Transparent,
+                                            uncheckedThumbColor = Color.White,
+                                            uncheckedTrackColor = colorScheme.surfaceVariant,
+                                            uncheckedBorderColor = Color.Transparent
+                                        ),
+                                        modifier = Modifier.testTag("export_pdf_crop_marks_switch")
+                                    )
+                                }
+                                if (pdfCropMarks) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text("Bleed Margin", style = MaterialTheme.typography.labelMedium)
+                                        Text("${pdfBleedPx.roundToInt()} px", style = MaterialTheme.typography.labelMedium, fontFamily = MonoFontFamily, color = colorScheme.primary)
+                                    }
+                                    StudioSlider(
+                                        value = pdfBleedPx,
+                                        onValueChange = { pdfBleedPx = it },
+                                        valueRange = 0f..36f,
+                                        modifier = Modifier.fillMaxWidth().testTag("export_pdf_bleed_slider")
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    val exportSwitchColors = SwitchDefaults.colors(
+                        checkedThumbColor = Color.White,
+                        checkedTrackColor = colorScheme.primary,
+                        checkedBorderColor = Color.Transparent,
+                        uncheckedThumbColor = Color.White,
+                        uncheckedTrackColor = colorScheme.surfaceVariant,
+                        uncheckedBorderColor = Color.Transparent
+                    )
+
+                    if (selectedFormat != "SVG" && selectedFormat != "PDF" && selectedFormat != "PVECT" && selectedFormat != "GIF") {
+                        if (showAdvancedOptions && (selectedFormat == "PNG" || selectedFormat == "WEBP")) {
                             Surface(
-                                color = colorScheme.surfaceContainerLow,
-                                shape = MaterialTheme.shapes.medium,
+                                color = colorScheme.surfaceContainerLowest,
+                                border = BorderStroke(0.5.dp, colorScheme.outlineVariant),
+                                shape = RoundedCornerShape(18.dp),
+                                tonalElevation = 0.dp,
+                                shadowElevation = 0.dp,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .padding(horizontal = 14.dp, vertical = 10.dp),
-                                    verticalAlignment = Alignment.CenterVertically
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
@@ -920,31 +1041,36 @@ fun ExportDialog(
                                     Switch(
                                         checked = batchMultiScale,
                                         onCheckedChange = { batchMultiScale = it },
+                                        colors = exportSwitchColors,
                                         modifier = Modifier.testTag("export_batch_multiscale_switch")
                                     )
                                 }
                             }
                         }
 
-                        if (selectedFormat == "PNG") {
+                        if (showAdvancedOptions && selectedFormat == "PNG") {
                             val estOutW = (artboardWidth * scaleDpi).roundToInt().coerceAtLeast(1)
                             val estOutH = (artboardHeight * scaleDpi).roundToInt().coerceAtLeast(1)
                             val estStripH = TiledExportEngine.computeSafeStripHeight(estOutW, estOutH)
                             val estPeakMb = ((estOutW.toLong() * estStripH.toLong() * 4L) / (1024f * 1024f))
                             Surface(
-                                color = colorScheme.surfaceContainerLow,
-                                shape = MaterialTheme.shapes.medium,
+                                color = colorScheme.surfaceContainerLowest,
+                                border = BorderStroke(0.5.dp, colorScheme.outlineVariant),
+                                shape = RoundedCornerShape(18.dp),
+                                tonalElevation = 0.dp,
+                                shadowElevation = 0.dp,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .padding(horizontal = 14.dp, vertical = 10.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
-                                        verticalAlignment = Alignment.CenterVertically
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                                     ) {
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text(
@@ -961,60 +1087,55 @@ fun ExportDialog(
                                         Switch(
                                             checked = lowRamTiledPng,
                                             onCheckedChange = { lowRamTiledPng = it },
+                                            colors = exportSwitchColors,
                                             modifier = Modifier.testTag("export_tiled_png_switch")
                                         )
                                     }
 
                                     Column(
                                         modifier = Modifier.fillMaxWidth(),
-                                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                                        verticalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
                                         Text(
                                             text = "Print DPI Metadata",
                                             style = MaterialTheme.typography.labelMedium,
                                             color = colorScheme.onSurfaceVariant
                                         )
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            listOf(72, 150, 300).forEach { dpiOpt ->
-                                                FilterChip(
-                                                    selected = exportDpi == dpiOpt,
-                                                    onClick = {
-                                                        exportDpi = dpiOpt
-                                                        if (dpiOpt == 300) lowRamTiledPng = true
-                                                    },
-                                                    label = { Text("$dpiOpt DPI", maxLines = 1) },
-                                                    modifier = Modifier
-                                                        .weight(1f)
-                                                        .heightIn(min = 48.dp)
-                                                        .testTag("export_dpi_$dpiOpt")
-                                                )
-                                            }
-                                        }
+                                        ExpressiveConnectedToggleGroup(
+                                            options = listOf(72, 150, 300),
+                                            selectedOption = exportDpi,
+                                            onSelect = { dpiOpt ->
+                                                exportDpi = dpiOpt
+                                                if (dpiOpt == 300) lowRamTiledPng = true
+                                            },
+                                            labelProvider = { "$it DPI" },
+                                            testTagPrefix = "export_dpi"
+                                        )
                                     }
                                 }
                             }
                         }
                     }
 
-                    if (selectedFormat == "PNG" || selectedFormat == "PDF") {
+                    if (showAdvancedOptions && (selectedFormat == "PNG" || selectedFormat == "PDF")) {
                         Surface(
-                            color = colorScheme.surfaceContainerLow,
-                            shape = MaterialTheme.shapes.medium,
+                            color = colorScheme.surfaceContainerLowest,
+                            border = BorderStroke(0.5.dp, colorScheme.outlineVariant),
+                            shape = RoundedCornerShape(18.dp),
+                            tonalElevation = 0.dp,
+                            shadowElevation = 0.dp,
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(horizontal = 14.dp, vertical = 10.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
@@ -1038,13 +1159,17 @@ fun ExportDialog(
                                             cmykSoftProof = it
                                             if (it && selectedFormat == "PNG") lowRamTiledPng = true
                                         },
+                                        colors = exportSwitchColors,
                                         modifier = Modifier.testTag("export_cmyk_softproof_switch")
                                     )
                                 }
 
+                                HorizontalDivider(thickness = 0.5.dp, color = colorScheme.outlineVariant)
+
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
@@ -1061,6 +1186,7 @@ fun ExportDialog(
                                     Switch(
                                         checked = tacInkLimitCheck,
                                         onCheckedChange = { tacInkLimitCheck = it },
+                                        colors = exportSwitchColors,
                                         modifier = Modifier.testTag("export_tac_check_switch")
                                     )
                                 }
@@ -1108,13 +1234,19 @@ fun ExportDialog(
                         }
                     }
 
+                    HorizontalDivider(
+                        thickness = 0.5.dp,
+                        color = colorScheme.outlineVariant
+                    )
+
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         OutlinedButton(
                             onClick = onDismiss,
-                            shape = MaterialTheme.shapes.medium,
+                            shape = CircleShape,
+                            border = BorderStroke(0.5.dp, colorScheme.outlineVariant),
                             modifier = Modifier
                                 .weight(1f)
                                 .heightIn(min = 48.dp)
@@ -1204,13 +1336,17 @@ fun ExportDialog(
                                     }
                                 }
                             },
-                            shape = MaterialTheme.shapes.medium,
+                            shape = CircleShape,
+                            elevation = ButtonDefaults.buttonElevation(
+                                defaultElevation = 0.dp,
+                                pressedElevation = 0.dp
+                            ),
                             modifier = Modifier
                                 .weight(1f)
                                 .heightIn(min = 48.dp)
                                 .testTag("export_confirm_button")
                         ) {
-                            Text("Export $selectedFormat", fontWeight = FontWeight.Bold)
+                            Text("Export $selectedFormat", fontWeight = FontWeight.SemiBold)
                         }
                     }
                 } else {
@@ -1302,7 +1438,7 @@ private fun ExportCompleteCard(
             contentAlignment = Alignment.Center
         ) {
             Icon(
-                imageVector = Icons.Default.CheckCircle,
+                imageVector = Icons.Rounded.CheckCircle,
                 contentDescription = "Export succeeded",
                 tint = colorScheme.primary,
                 modifier = Modifier.size(34.dp)
@@ -1435,7 +1571,7 @@ private fun ExportCompleteCard(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Icon(
-                    imageVector = Icons.Default.FolderOpen,
+                    imageVector = Icons.Rounded.FolderOpen,
                     contentDescription = null,
                     tint = colorScheme.primary,
                     modifier = Modifier.size(16.dp)
@@ -1461,7 +1597,7 @@ private fun ExportCompleteCard(
                 .testTag("export_share_button")
         ) {
             Icon(
-                imageVector = Icons.Default.Share,
+                imageVector = Icons.Rounded.Share,
                 contentDescription = null,
                 modifier = Modifier.size(18.dp)
             )
@@ -2350,7 +2486,7 @@ internal fun generateSVGString(
         if (hasBlur || hasShadow || hasInnerShadow || hasInnerGlow || hasSatin || hasEmboss || hasColorGrading) {
             val fid = "fx_$safeKey"
             filterIds[layer.id] = fid
-            defsSb.append("    <filter id=\"$fid\" x=\"-35%\" y=\"-35%\" width=\"170%\" height=\"170%\">\n")
+            defsSb.append("    <filter id=\"$fid\" x=\"-45%\" y=\"-45%\" width=\"190%\" height=\"190%\">\n")
             var lastResult = "SourceGraphic"
             if (hasColorGrading) {
                 defsSb.append(colorGradingSvg)
@@ -2415,14 +2551,20 @@ internal fun generateSVGString(
             }
             if (hasEmboss) {
                 val az = layer.embossAngle.toInt()
-                val surf = (layer.embossBevel * 0.45f).coerceIn(1f, 12f)
-                val spec = (layer.embossSpecular / 100f).coerceIn(0.1f, 1.5f)
-                defsSb.append("      <feGaussianBlur in=\"SourceAlpha\" stdDeviation=\"${(layer.embossBevel * 0.3f).coerceIn(0.8f, 8f)}\" result=\"embBlur\" />\n")
-                defsSb.append("      <feSpecularLighting in=\"embBlur\" surfaceScale=\"$surf\" specularConstant=\"$spec\" specularExponent=\"22\" lighting-color=\"#FFFFFF\" result=\"embLight\">\n")
-                defsSb.append("        <feDistantLight azimuth=\"$az\" elevation=\"42\" />\n")
+                val surf = (layer.embossBevel * 0.55f).coerceIn(1f, 16f)
+                val intensityNorm = (layer.embossIntensity / 100f).coerceIn(0.05f, 1f)
+                val specNorm = (layer.embossSpecular / 100f).coerceIn(0.05f, 1f)
+                val blurStd = (layer.embossBevel * 0.42f).coerceIn(1.0f, 12f)
+                defsSb.append("      <feGaussianBlur in=\"SourceAlpha\" stdDeviation=\"$blurStd\" result=\"embBlur\" />\n")
+                defsSb.append("      <feDiffuseLighting in=\"embBlur\" surfaceScale=\"${surf * 0.65f}\" diffuseConstant=\"${(intensityNorm * 0.9f).coerceIn(0.15f, 1.2f)}\" lighting-color=\"#FFFFFF\" result=\"embDiff\">\n")
+                defsSb.append("        <feDistantLight azimuth=\"$az\" elevation=\"48\" />\n")
+                defsSb.append("      </feDiffuseLighting>\n")
+                defsSb.append("      <feSpecularLighting in=\"embBlur\" surfaceScale=\"$surf\" specularConstant=\"${(specNorm * 1.15f).coerceIn(0.1f, 1.5f)}\" specularExponent=\"20\" lighting-color=\"#FFFFFF\" result=\"embLight\">\n")
+                defsSb.append("        <feDistantLight azimuth=\"$az\" elevation=\"44\" />\n")
                 defsSb.append("      </feSpecularLighting>\n")
-                defsSb.append("      <feComposite in=\"embLight\" in2=\"SourceAlpha\" operator=\"in\" result=\"embClip\" />\n")
-                defsSb.append("      <feComposite in=\"$lastResult\" in2=\"embClip\" operator=\"arithmetic\" k1=\"0\" k2=\"1\" k3=\"0.65\" k4=\"0\" />\n")
+                defsSb.append("      <feComposite in=\"embDiff\" in2=\"embLight\" operator=\"arithmetic\" k1=\"0\" k2=\"0.55\" k3=\"0.85\" k4=\"0\" result=\"embComb\" />\n")
+                defsSb.append("      <feComposite in=\"embComb\" in2=\"SourceAlpha\" operator=\"in\" result=\"embClip\" />\n")
+                defsSb.append("      <feComposite in=\"$lastResult\" in2=\"embClip\" operator=\"arithmetic\" k1=\"0\" k2=\"1\" k3=\"${(intensityNorm * 0.65f).coerceIn(0.15f, 0.85f)}\" k4=\"0\" />\n")
             }
             defsSb.append("    </filter>\n")
         }
@@ -3522,10 +3664,10 @@ internal fun buildHybridSvgLayerRasterImageTag(
     artboardH: Float,
     indent: String
 ): String? {
-    val maxCanvas = 2048f
-    val fitScale = (maxCanvas / maxOf(artboardW, artboardH).coerceAtLeast(1f)).coerceIn(0.25f, 3f)
-    val bmpW = (artboardW * fitScale).roundToInt().coerceIn(32, 2048)
-    val bmpH = (artboardH * fitScale).roundToInt().coerceIn(32, 2048)
+    val maxCanvas = 2400f
+    val fitScale = (maxCanvas / maxOf(artboardW, artboardH).coerceAtLeast(1f)).coerceIn(0.25f, 3.5f)
+    val bmpW = (artboardW * fitScale).roundToInt().coerceIn(32, 2400)
+    val bmpH = (artboardH * fitScale).roundToInt().coerceIn(32, 2400)
     val bmp = Bitmap.createBitmap(bmpW, bmpH, Bitmap.Config.ARGB_8888)
     return try {
         val canvas = Canvas(bmp)

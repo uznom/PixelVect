@@ -7,6 +7,7 @@ import android.graphics.BitmapFactory
 import android.graphics.BitmapShader
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.DashPathEffect
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
@@ -26,14 +27,20 @@ import com.example.data.model.DesignLayer
 import com.example.data.model.LayerType
 import com.example.data.model.SeamlessPatternLayout
 import com.example.data.model.decodePatternTileLayersJson
+import com.example.data.model.encodePatternTileLayersJson
+import com.example.data.security.SafeFileUtils
+import com.example.ui.editor.IllustratorGeometryEngine
 import com.example.ui.editor.ToolType
+import com.example.ui.editor.parseSvgToLayers
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.util.UUID
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
@@ -199,30 +206,399 @@ object CustomBrushAndPatternEngine {
     }
 
     /**
-     * Renders a crisp S-curve or user-drawn test stroke preview bitmap for Brush Studio.
+     * Converts any bitmap into a mathematically seamless tile using half-period toroidal shifting
+     * blended with a smooth 2D raised-cosine mask so opposite edges match identically with zero hard seams.
+     */
+    fun makeBitmapSeamless(source: Bitmap, blendRatio: Float = 0.28f): Bitmap {
+        val w = source.width.coerceAtLeast(2)
+        val h = source.height.coerceAtLeast(2)
+        val n = w * h
+        val src = IntArray(n)
+        val out = IntArray(n)
+        source.getPixels(src, 0, w, 0, 0, w, h)
+
+        val hw = w / 2
+        val hh = h / 2
+        val marginX = (w * blendRatio.coerceIn(0.08f, 0.45f)).coerceAtLeast(2f)
+        val marginY = (h * blendRatio.coerceIn(0.08f, 0.45f)).coerceAtLeast(2f)
+
+        // Precompute raised-cosine edge weights (0 at tile border, 1 across interior)
+        val wx = FloatArray(w) { x ->
+            val edgeDist = min(x, w - 1 - x).toFloat()
+            val u = (edgeDist / marginX).coerceIn(0f, 1f)
+            0.5f - 0.5f * cos(u * PI).toFloat()
+        }
+        val wy = FloatArray(h) { y ->
+            val edgeDist = min(y, h - 1 - y).toFloat()
+            val u = (edgeDist / marginY).coerceIn(0f, 1f)
+            0.5f - 0.5f * cos(u * PI).toFloat()
+        }
+
+        for (y in 0 until h) {
+            val rowOff = y * w
+            val sy = (y + hh) % h
+            val sRowOff = sy * w
+            val wY = wy[y]
+            for (x in 0 until w) {
+                val orig = src[rowOff + x]
+                val shifted = src[sRowOff + ((x + hw) % w)]
+                val wOrig = wx[x] * wY
+                val wShift = 1f - wOrig
+
+                val oa = Color.alpha(orig) / 255f
+                val sa = Color.alpha(shifted) / 255f
+                val outA = oa * wOrig + sa * wShift
+                if (outA <= 0.002f) {
+                    out[rowOff + x] = Color.TRANSPARENT
+                } else {
+                    val invA = 1f / outA
+                    val r = ((Color.red(orig) * oa * wOrig + Color.red(shifted) * sa * wShift) * invA)
+                        .roundToInt().coerceIn(0, 255)
+                    val g = ((Color.green(orig) * oa * wOrig + Color.green(shifted) * sa * wShift) * invA)
+                        .roundToInt().coerceIn(0, 255)
+                    val b = ((Color.blue(orig) * oa * wOrig + Color.blue(shifted) * sa * wShift) * invA)
+                        .roundToInt().coerceIn(0, 255)
+                    val a = (outA * 255f).roundToInt().coerceIn(0, 255)
+                    out[rowOff + x] = Color.argb(a, r, g, b)
+                }
+            }
+        }
+        return Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).apply {
+            setPixels(out, 0, w, 0, 0, w, h)
+        }
+    }
+
+    /**
+     * Copies and normalizes a user-selected image URI (from Android's zero-permission Photo Picker)
+     * into app-private `filesDir/custom_patterns/` as an alpha-preserving PNG (max 512px).
+     */
+    fun importPatternImageToFile(
+        context: Context,
+        uri: Uri,
+        makeSeamless: Boolean = false,
+        blendRatio: Float = 0.28f
+    ): Triple<String, Int, Int>? {
+        return try {
+            val rawBytes = context.contentResolver.openInputStream(uri)?.use { stream ->
+                SafeFileUtils.readBytesBounded(stream, SafeFileUtils.MAX_IMAGE_EMBED_BYTES)
+            } ?: return null
+            if (!SafeFileUtils.hasValidImageMagicBytes(rawBytes)) return null
+
+            val boundsOpt = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(rawBytes, 0, rawBytes.size, boundsOpt)
+            if (boundsOpt.outWidth <= 0 || boundsOpt.outHeight <= 0) return null
+
+            val maxInput = 1024
+            var sample = 1
+            while (boundsOpt.outWidth / sample > maxInput || boundsOpt.outHeight / sample > maxInput) {
+                sample *= 2
+            }
+            val decodeOpt = BitmapFactory.Options().apply {
+                inSampleSize = sample
+                inPreferredConfig = Bitmap.Config.ARGB_8888
+            }
+            val rawBitmap = BitmapFactory.decodeByteArray(rawBytes, 0, rawBytes.size, decodeOpt) ?: return null
+
+            val maxDim = 512f
+            val scale = (maxDim / max(rawBitmap.width, rawBitmap.height).coerceAtLeast(1)).coerceAtMost(1f)
+            val targetW = (rawBitmap.width * scale).roundToInt().coerceAtLeast(16)
+            val targetH = (rawBitmap.height * scale).roundToInt().coerceAtLeast(16)
+
+            val resized = if (targetW != rawBitmap.width || targetH != rawBitmap.height) {
+                Bitmap.createScaledBitmap(rawBitmap, targetW, targetH, true).also {
+                    if (it !== rawBitmap) rawBitmap.recycle()
+                }
+            } else {
+                rawBitmap
+            }
+
+            val finalBitmap = if (makeSeamless) {
+                makeBitmapSeamless(resized, blendRatio).also {
+                    if (it !== resized) resized.recycle()
+                }
+            } else {
+                resized
+            }
+
+            val dir = File(context.filesDir, "custom_patterns")
+            if (!dir.exists()) dir.mkdirs()
+            val outFile = File(dir, "pat_${UUID.randomUUID()}.png")
+            FileOutputStream(outFile).use { fos ->
+                finalBitmap.compress(Bitmap.CompressFormat.PNG, 100, fos)
+            }
+            val outW = finalBitmap.width
+            val outH = finalBitmap.height
+            finalBitmap.recycle()
+            Triple(outFile.absolutePath, outW, outH)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    /**
+     * Imports a PNG/JPG/WebP image into a seamless tile preset (either covering edge-to-edge or centered motif).
+     */
+    fun buildPatternPresetFromImage(
+        context: Context,
+        uri: Uri,
+        baseDraft: CustomPatternPreset,
+        makeSeamless: Boolean = true,
+        fitCover: Boolean = true,
+        replaceExisting: Boolean = true
+    ): CustomPatternPreset? {
+        val imported = importPatternImageToFile(context, uri, makeSeamless = makeSeamless) ?: return null
+        val (savedPath, imgW, imgH) = imported
+        val tileW = baseDraft.tileWidth.coerceIn(64f, 640f)
+        val tileH = baseDraft.tileHeight.coerceIn(64f, 640f)
+        val aspect = imgW.toFloat() / imgH.toFloat().coerceAtLeast(1f)
+
+        val drawW: Float
+        val drawH: Float
+        if (fitCover) {
+            if (aspect >= tileW / tileH) {
+                drawH = tileH
+                drawW = tileH * aspect
+            } else {
+                drawW = tileW
+                drawH = tileW / aspect
+            }
+        } else {
+            val maxSpan = min(tileW, tileH) * 0.82f
+            if (aspect >= 1f) {
+                drawW = maxSpan
+                drawH = maxSpan / aspect
+            } else {
+                drawH = maxSpan
+                drawW = maxSpan * aspect
+            }
+        }
+
+        val imageLayer = DesignLayer(
+            id = UUID.randomUUID().toString(),
+            name = "Pattern Image",
+            type = LayerType.IMAGE,
+            x = (tileW - drawW) * 0.5f,
+            y = (tileH - drawH) * 0.5f,
+            width = drawW.coerceAtLeast(8f),
+            height = drawH.coerceAtLeast(8f),
+            imageAssetUri = savedPath,
+            fillColor = Color.TRANSPARENT,
+            strokeWidth = 0f
+        )
+
+        val nextLayers = if (replaceExisting) listOf(imageLayer) else (baseDraft.decodeTileLayers() + imageLayer)
+        return baseDraft.copy(
+            id = UUID.randomUUID().toString(),
+            name = baseDraft.name.ifBlank { "Image Pattern" },
+            tileLayersJson = encodePatternTileLayersJson(nextLayers),
+            spacingX = if (fitCover) 0f else baseDraft.spacingX,
+            spacingY = if (fitCover) 0f else baseDraft.spacingY,
+            createdAt = System.currentTimeMillis()
+        )
+    }
+
+    /**
+     * Parses raw SVG XML into normalized vector layers sized cleanly inside the seamless pattern tile.
+     */
+    fun buildPatternPresetFromSvgXml(
+        svgXml: String,
+        baseDraft: CustomPatternPreset,
+        fitCover: Boolean = false,
+        replaceExisting: Boolean = true
+    ): CustomPatternPreset? {
+        val parsed = runCatching { parseSvgToLayers(svgXml) }.getOrNull() ?: return null
+        val valid = parsed.layers.filter { it.visible && !it.isGroup }
+        if (valid.isEmpty()) return null
+
+        val tileW = baseDraft.tileWidth.coerceIn(64f, 640f)
+        val tileH = baseDraft.tileHeight.coerceIn(64f, 640f)
+        val docW = parsed.width.coerceAtLeast(16f)
+        val docH = parsed.height.coerceAtLeast(16f)
+
+        val contentFactor = if (fitCover) 1.0f else 0.84f
+        val fitScale = if (fitCover) {
+            max((tileW * contentFactor) / docW, (tileH * contentFactor) / docH)
+        } else {
+            min((tileW * contentFactor) / docW, (tileH * contentFactor) / docH)
+        }.coerceIn(0.02f, 20f)
+        val offsetX = (tileW - docW * fitScale) * 0.5f
+        val offsetY = (tileH - docH * fitScale) * 0.5f
+
+        val normalized = valid.map { layer ->
+            val scaledNodes = if (layer.pathNodes.isNotEmpty()) {
+                layer.pathNodes.map { node ->
+                    node.copy(
+                        x = node.x * fitScale,
+                        y = node.y * fitScale,
+                        cp1x = node.cp1x * fitScale,
+                        cp1y = node.cp1y * fitScale,
+                        cp2x = node.cp2x * fitScale,
+                        cp2y = node.cp2y * fitScale
+                    )
+                }
+            } else emptyList()
+            layer.copy(
+                id = UUID.randomUUID().toString(),
+                groupId = null,
+                x = layer.x * fitScale + offsetX,
+                y = layer.y * fitScale + offsetY,
+                width = (layer.width * fitScale).coerceAtLeast(4f),
+                height = (layer.height * fitScale).coerceAtLeast(4f),
+                strokeWidth = if (layer.strokeWidth > 0f) (layer.strokeWidth * fitScale).coerceAtLeast(0.75f) else 0f,
+                cornerRadius = (layer.cornerRadius * fitScale).coerceAtLeast(0f),
+                textSize = (layer.textSize * fitScale).coerceAtLeast(1f),
+                pathNodes = scaledNodes
+            ).updateProStyle {
+                copy(customPatternEnabled = false, customPatternTileLayersJson = "[]")
+            }
+        }
+
+        val nextLayers = if (replaceExisting) normalized else (baseDraft.decodeTileLayers() + normalized)
+        return baseDraft.copy(
+            id = UUID.randomUUID().toString(),
+            name = baseDraft.name.ifBlank { "SVG Pattern" },
+            tileLayersJson = encodePatternTileLayersJson(nextLayers),
+            spacingX = if (fitCover) 0f else baseDraft.spacingX,
+            spacingY = if (fitCover) 0f else baseDraft.spacingY,
+            createdAt = System.currentTimeMillis()
+        )
+    }
+
+    /**
+     * Imports a user-selected `.svg` document URI into the seamless pattern tile.
+     */
+    fun buildPatternPresetFromSvg(
+        context: Context,
+        uri: Uri,
+        baseDraft: CustomPatternPreset,
+        fitCover: Boolean = false,
+        replaceExisting: Boolean = true
+    ): CustomPatternPreset? {
+        val rawXml = runCatching {
+            context.contentResolver.openInputStream(uri)?.use { stream ->
+                SafeFileUtils.readTextBounded(stream, SafeFileUtils.MAX_TEXT_IMPORT_BYTES)
+            }
+        }.getOrNull() ?: return null
+        if (!rawXml.contains("<svg", ignoreCase = true)) return null
+        return buildPatternPresetFromSvgXml(rawXml, baseDraft, fitCover = fitCover, replaceExisting = replaceExisting)
+    }
+
+    /**
+     * Bakes the current pattern tile (shapes, SVG, or image) through half-offset cosine edge blending
+     * so even non-seamless artwork tiles cleanly with no hard borders.
+     */
+    fun bakeCurrentTileSeamless(
+        context: Context,
+        preset: CustomPatternPreset,
+        blendRatio: Float = 0.28f
+    ): CustomPatternPreset? {
+        val tileW = preset.tileWidth.roundToInt().coerceIn(64, 512)
+        val tileH = preset.tileHeight.roundToInt().coerceIn(64, 512)
+        val unitBmp = Bitmap.createBitmap(tileW, tileH, Bitmap.Config.ARGB_8888)
+        val unitCanvas = Canvas(unitBmp)
+        if (preset.backgroundColor != 0) unitCanvas.drawColor(preset.backgroundColor)
+        val tileLayers = preset.decodeTileLayers()
+        if (tileLayers.isNotEmpty()) {
+            val engine = VectorDrawingEngine(context)
+            val safeLayers = tileLayers.map { layer ->
+                if (layer.customPatternEnabled) layer.updateProStyle { copy(customPatternEnabled = false) } else layer
+            }
+            engine.render(unitCanvas, safeLayers, emptySet(), 1f, ToolType.SELECT)
+        }
+        val seamlessBmp = makeBitmapSeamless(unitBmp, blendRatio)
+        unitBmp.recycle()
+
+        val dir = File(context.filesDir, "custom_patterns")
+        if (!dir.exists()) dir.mkdirs()
+        val outFile = File(dir, "pat_seamless_${UUID.randomUUID()}.png")
+        return runCatching {
+            FileOutputStream(outFile).use { fos ->
+                seamlessBmp.compress(Bitmap.CompressFormat.PNG, 100, fos)
+            }
+            seamlessBmp.recycle()
+            val seamlessLayer = DesignLayer(
+                id = UUID.randomUUID().toString(),
+                name = "Seamless Tile",
+                type = LayerType.IMAGE,
+                x = 0f,
+                y = 0f,
+                width = preset.tileWidth,
+                height = preset.tileHeight,
+                imageAssetUri = outFile.absolutePath,
+                fillColor = Color.TRANSPARENT,
+                strokeWidth = 0f
+            )
+            preset.copy(
+                id = UUID.randomUUID().toString(),
+                tileLayersJson = encodePatternTileLayersJson(listOf(seamlessLayer)),
+                spacingX = 0f,
+                spacingY = 0f,
+                createdAt = System.currentTimeMillis()
+            )
+        }.getOrElse {
+            if (!seamlessBmp.isRecycled) seamlessBmp.recycle()
+            null
+        }
+    }
+
+    /**
+     * Converts a list of pointer points into a smooth quadratic Bezier Android Path.
+     */
+    fun buildSmoothQuadraticPath(points: List<Pair<Float, Float>>): Path = Path().apply {
+        if (points.isEmpty()) return@apply
+        moveTo(points.first().first, points.first().second)
+        if (points.size == 2) {
+            lineTo(points[1].first, points[1].second)
+            return@apply
+        }
+        for (i in 1 until points.lastIndex) {
+            val midX = (points[i].first + points[i + 1].first) * 0.5f
+            val midY = (points[i].second + points[i + 1].second) * 0.5f
+            quadTo(points[i].first, points[i].second, midX, midY)
+        }
+        lineTo(points.last().first, points.last().second)
+    }
+
+    /**
+     * Renders a crisp S-curve or user-drawn test stroke preview bitmap for Brush Studio,
+     * applying the preset's `strokeSmoothing` stabilizer live.
      */
     fun renderBrushPreviewBitmap(
         preset: CustomBrushPreset,
         widthPx: Int,
         heightPx: Int,
         strokeColor: Int = 0xFF3D5AFE.toInt(),
-        customTestPath: Path? = null
+        customTestPath: Path? = null,
+        customTestPoints: List<Pair<Float, Float>>? = null
     ): Bitmap {
         val w = widthPx.coerceIn(120, 960)
         val h = heightPx.coerceIn(64, 420)
         val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)
 
-        val previewPath = customTestPath ?: Path().apply {
-            val padX = w * 0.08f
-            val midY = h * 0.5f
-            val amp = h * 0.28f
-            moveTo(padX, midY + amp * 0.45f)
-            cubicTo(
-                w * 0.30f, midY - amp * 1.35f,
-                w * 0.68f, midY + amp * 1.35f,
-                w - padX, midY - amp * 0.35f
-            )
+        val previewPath = when {
+            customTestPoints != null && customTestPoints.size >= 2 -> {
+                val pts = if (preset.strokeSmoothing > 0.04f && customTestPoints.size >= 3) {
+                    IllustratorGeometryEngine.smoothFreehandPolyline(
+                        points = customTestPoints,
+                        smoothing = preset.strokeSmoothing,
+                        closed = false
+                    )
+                } else customTestPoints
+                buildSmoothQuadraticPath(pts)
+            }
+            customTestPath != null -> customTestPath
+            else -> Path().apply {
+                val padX = w * 0.08f
+                val midY = h * 0.5f
+                val amp = h * 0.28f
+                moveTo(padX, midY + amp * 0.45f)
+                cubicTo(
+                    w * 0.30f, midY - amp * 1.35f,
+                    w * 0.68f, midY + amp * 1.35f,
+                    w - padX, midY - amp * 0.35f
+                )
+            }
         }
 
         val dummyLayer = preset.applyToLayer(
@@ -303,6 +679,11 @@ object CustomBrushAndPatternEngine {
                     (stepX * 0.5f) to hexRowStep
                 )
             }
+            SeamlessPatternLayout.MIRROR -> {
+                superW = (stepX * 2f).roundToInt().coerceIn(96, 1024)
+                superH = (stepY * 2f).roundToInt().coerceIn(96, 1024)
+                cellOrigins = listOf(0f to 0f)
+            }
         }
 
         // Render single motif unit once into a reusable unit bitmap (avoids re-running vector engine 9x)
@@ -327,16 +708,34 @@ object CustomBrushAndPatternEngine {
         }
         val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
 
-        // Stamp each cell and its 3x3 wrap-around ghosts across super-tile edges for 100% seamless tiling
         val padX = (stepX - baseW) * 0.5f
         val padY = (stepY - baseH) * 0.5f
-        for ((cx, cy) in cellOrigins) {
-            for (wrapX in -1..1) {
-                for (wrapY in -1..1) {
-                    val drawX = cx + padX + wrapX * superW
-                    val drawY = cy + padY + wrapY * superH
-                    if (drawX + unitW > -2f && drawX < superW + 2f && drawY + unitH > -2f && drawY < superH + 2f) {
-                        canvas.drawBitmap(unitBmp, drawX, drawY, paint)
+        if (layout == SeamlessPatternLayout.MIRROR) {
+            // 2x2 reflected quad ([normal, flipH] / [flipV, flipHV]) guarantees 100% seamless edges for any artwork
+            val quads = listOf(
+                Triple(0f, 0f, 1f to 1f),
+                Triple(stepX, 0f, -1f to 1f),
+                Triple(0f, stepY, 1f to -1f),
+                Triple(stepX, stepY, -1f to -1f)
+            )
+            for ((qx, qy, flips) in quads) {
+                canvas.save()
+                val pivotX = qx + stepX * 0.5f
+                val pivotY = qy + stepY * 0.5f
+                canvas.scale(flips.first, flips.second, pivotX, pivotY)
+                canvas.drawBitmap(unitBmp, qx + padX, qy + padY, paint)
+                canvas.restore()
+            }
+        } else {
+            // Stamp each cell and its 3x3 wrap-around ghosts across super-tile edges for 100% seamless tiling
+            for ((cx, cy) in cellOrigins) {
+                for (wrapX in -1..1) {
+                    for (wrapY in -1..1) {
+                        val drawX = cx + padX + wrapX * superW
+                        val drawY = cy + padY + wrapY * superH
+                        if (drawX + unitW > -2f && drawX < superW + 2f && drawY + unitH > -2f && drawY < superH + 2f) {
+                            canvas.drawBitmap(unitBmp, drawX, drawY, paint)
+                        }
                     }
                 }
             }
@@ -389,13 +788,16 @@ object CustomBrushAndPatternEngine {
     }
 
     /**
-     * Renders a live seamless repeat preview bitmap for the Pattern Maker sheet (with transparency checkerboard).
+     * Renders a live seamless repeat preview bitmap for the Pattern Maker sheet (with transparency checkerboard,
+     * optional 50% seam-check offset, and optional repeat boundary grid).
      */
     fun renderPatternPreviewBitmap(
         context: Context,
         preset: CustomPatternPreset,
         previewWidthPx: Int,
-        previewHeightPx: Int
+        previewHeightPx: Int,
+        showSeamOffset: Boolean = false,
+        showTileGrid: Boolean = false
     ): Bitmap {
         val w = previewWidthPx.coerceIn(120, 800)
         val h = previewHeightPx.coerceIn(96, 600)
@@ -431,12 +833,17 @@ object CustomBrushAndPatternEngine {
             backgroundColor = preset.backgroundColor
         )
 
+        val previewScale = (preset.scale.coerceIn(0.25f, 3.5f) * 0.42f).coerceIn(0.12f, 1.8f)
+        val scaledTileW = (superTile.width * previewScale).coerceAtLeast(16f)
+        val scaledTileH = (superTile.height * previewScale).coerceAtLeast(16f)
+
         val shader = BitmapShader(superTile, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT).apply {
             val mat = Matrix()
-            // Scale slightly down in preview so at least 3x3 repeats are visible at a glance
-            val s = (preset.scale.coerceIn(0.25f, 3.5f) * 0.42f).coerceIn(0.12f, 1.8f)
-            mat.postScale(s, s)
-            if (kotlin.math.abs(preset.rotationDeg) > 0.1f) {
+            mat.postScale(previewScale, previewScale)
+            if (showSeamOffset) {
+                mat.postTranslate(scaledTileW * 0.5f, scaledTileH * 0.5f)
+            }
+            if (abs(preset.rotationDeg) > 0.1f) {
                 mat.postRotate(preset.rotationDeg, w * 0.5f, h * 0.5f)
             }
             setLocalMatrix(mat)
@@ -447,6 +854,27 @@ object CustomBrushAndPatternEngine {
             alpha = (preset.opacity.coerceIn(0.05f, 1f) * 255f).roundToInt()
         }
         canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), fillPaint)
+
+        if (showTileGrid || showSeamOffset) {
+            val gridPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = if (showSeamOffset) Color.argb(180, 0, 210, 255) else Color.argb(150, 255, 255, 255)
+                style = Paint.Style.STROKE
+                strokeWidth = 1.6f
+                pathEffect = DashPathEffect(floatArrayOf(6f, 6f), 0f)
+            }
+            val startX = if (showSeamOffset) (scaledTileW * 0.5f) % scaledTileW else 0f
+            val startY = if (showSeamOffset) (scaledTileH * 0.5f) % scaledTileH else 0f
+            var gx = startX
+            while (gx < w) {
+                canvas.drawLine(gx, 0f, gx, h.toFloat(), gridPaint)
+                gx += scaledTileW
+            }
+            var gy = startY
+            while (gy < h) {
+                canvas.drawLine(0f, gy, w.toFloat(), gy, gridPaint)
+                gy += scaledTileH
+            }
+        }
         superTile.recycle()
         return out
     }

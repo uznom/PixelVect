@@ -3,6 +3,7 @@ package com.example.ui.editor
 import android.graphics.Bitmap
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
@@ -16,21 +17,25 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.AutoAwesomeMosaic
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.Flip
-import androidx.compose.material.icons.filled.FormatPaint
-import androidx.compose.material.icons.filled.GridView
-import androidx.compose.material.icons.filled.Layers
-import androidx.compose.material.icons.automirrored.filled.RotateRight
-import androidx.compose.material.icons.filled.Save
-import androidx.compose.material.icons.filled.Upload
-import androidx.compose.material.icons.filled.Wallpaper
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoAwesomeMosaic
+import androidx.compose.material.icons.rounded.AutoFixHigh
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Flip
+import androidx.compose.material.icons.rounded.FormatPaint
+import androidx.compose.material.icons.rounded.GridOn
+import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.Layers
+import androidx.compose.material.icons.automirrored.rounded.RotateRight
+import androidx.compose.material.icons.rounded.Save
+import androidx.compose.material.icons.rounded.Polyline
+import androidx.compose.material.icons.rounded.Upload
+import androidx.compose.material.icons.rounded.Wallpaper
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -83,6 +88,77 @@ fun PatternMakerSheet(
     }
     var draft by remember { mutableStateOf(initialDraft) }
     var previewBitmap by remember { mutableStateOf<Bitmap?>(null) }
+    var showSeamOffset by remember { mutableStateOf(false) }
+    var showTileGrid by remember { mutableStateOf(false) }
+    var autoSeamlessOnImport by remember { mutableStateOf(true) }
+    var fitCoverOnImport by remember { mutableStateOf(true) }
+    var replaceOnImport by remember { mutableStateOf(true) }
+    var isImportingAsset by remember { mutableStateOf(false) }
+
+    // Zero-permission Android Photo Picker for importing PNG / JPG / WebP into pattern tile
+    val importImageLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) {
+            isImportingAsset = true
+            scope.launch {
+                val imported = withContext(Dispatchers.IO) {
+                    CustomBrushAndPatternEngine.buildPatternPresetFromImage(
+                        context = context,
+                        uri = uri,
+                        baseDraft = draft,
+                        makeSeamless = autoSeamlessOnImport,
+                        fitCover = fitCoverOnImport,
+                        replaceExisting = replaceOnImport
+                    )
+                }
+                isImportingAsset = false
+                if (imported != null) {
+                    draft = imported
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    Toast.makeText(
+                        context,
+                        if (autoSeamlessOnImport) "Imported image as seamless tile" else "Imported image into pattern tile",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                } else {
+                    Toast.makeText(context, "Could not decode selected image", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
+
+    // Zero-permission SAF Document Picker for importing SVG vectors into pattern tile
+    val importSvgLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            isImportingAsset = true
+            scope.launch {
+                val imported = withContext(Dispatchers.IO) {
+                    CustomBrushAndPatternEngine.buildPatternPresetFromSvg(
+                        context = context,
+                        uri = uri,
+                        baseDraft = draft,
+                        fitCover = fitCoverOnImport,
+                        replaceExisting = replaceOnImport
+                    )
+                }
+                isImportingAsset = false
+                if (imported != null) {
+                    draft = imported
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    Toast.makeText(
+                        context,
+                        "Imported SVG (${imported.decodeTileLayers().size} element(s)) into tile",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                } else {
+                    Toast.makeText(context, "No valid SVG artwork found in selected file", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
 
     val exportPatternPackLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/json")
@@ -148,13 +224,15 @@ fun PatternMakerSheet(
         )
     }
 
-    LaunchedEffect(draft) {
+    LaunchedEffect(draft, showSeamOffset, showTileGrid) {
         val rendered = withContext(Dispatchers.Default) {
             CustomBrushAndPatternEngine.renderPatternPreviewBitmap(
                 context = context,
                 preset = draft,
                 previewWidthPx = 640,
-                previewHeightPx = 300
+                previewHeightPx = 300,
+                showSeamOffset = showSeamOffset,
+                showTileGrid = showTileGrid
             )
         }
         val old = previewBitmap
@@ -184,14 +262,14 @@ fun PatternMakerSheet(
                 .testTag("pattern_maker_sheet"),
             shape = MaterialTheme.shapes.extraLarge,
             color = colorScheme.surfaceContainerHigh,
-            border = BorderStroke(1.dp, colorScheme.outlineVariant),
-            tonalElevation = 6.dp
+            border = BorderStroke(0.5.dp, colorScheme.outlineVariant),
+            tonalElevation = 0.dp
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(horizontal = 20.dp, vertical = 18.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                    .padding(horizontal = 18.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 // Header
                 Row(
@@ -199,7 +277,7 @@ fun PatternMakerSheet(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
-                        imageVector = Icons.Default.AutoAwesomeMosaic,
+                        imageVector = Icons.Rounded.AutoAwesomeMosaic,
                         contentDescription = null,
                         tint = colorScheme.primary,
                         modifier = Modifier.size(22.dp)
@@ -222,7 +300,7 @@ fun PatternMakerSheet(
                         onClick = onDismiss,
                         modifier = Modifier.testTag("pattern_maker_close_button")
                     ) {
-                        Icon(Icons.Default.Close, contentDescription = "Close Pattern Maker")
+                        Icon(Icons.Rounded.Close, contentDescription = "Close Pattern Maker")
                     }
                 }
 
@@ -233,7 +311,7 @@ fun PatternMakerSheet(
                     border = BorderStroke(1.dp, colorScheme.outlineVariant),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(156.dp)
+                        .height(124.dp)
                         .testTag("pattern_maker_live_preview")
                 ) {
                     Box(modifier = Modifier.fillMaxSize()) {
@@ -255,12 +333,20 @@ fun PatternMakerSheet(
                                 .padding(8.dp)
                         ) {
                             Text(
-                                text = "LIVE ${draft.layout.label.uppercase()} REPEAT",
+                                text = if (showSeamOffset) "SEAM CHECK · OFFSET 50%" else "LIVE ${draft.layout.label.uppercase()} REPEAT",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontFamily = MonoFontFamily,
                                 fontWeight = FontWeight.Bold,
-                                color = colorScheme.primary,
+                                color = if (showSeamOffset) colorScheme.tertiary else colorScheme.primary,
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                            )
+                        }
+                        if (isImportingAsset) {
+                            CircularProgressIndicator(
+                                modifier = Modifier
+                                    .align(Alignment.Center)
+                                    .size(32.dp),
+                                strokeWidth = 3.dp
                             )
                         }
                     }
@@ -292,7 +378,7 @@ fun PatternMakerSheet(
                         .heightIn(min = 48.dp)
                         .testTag("pattern_capture_selected_button")
                 ) {
-                    Icon(Icons.Default.Layers, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Rounded.Layers, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = if (selectedLayers.isNotEmpty()) {
@@ -311,8 +397,186 @@ fun PatternMakerSheet(
                     modifier = Modifier
                         .weight(1f)
                         .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
+                    // Seam Inspector Bar (Offset 50% + Tile Grid + 1-Tap Make Seamless)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        FilterChip(
+                            selected = showSeamOffset,
+                            onClick = { showSeamOffset = !showSeamOffset },
+                            label = { Text("Offset 50%", maxLines = 1) },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Rounded.GridView,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            },
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("pattern_seam_offset_chip")
+                        )
+                        FilterChip(
+                            selected = showTileGrid,
+                            onClick = { showTileGrid = !showTileGrid },
+                            label = { Text("Tile Grid", maxLines = 1) },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Rounded.GridOn,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            },
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("pattern_tile_grid_chip")
+                        )
+                        AssistChip(
+                            onClick = {
+                                isImportingAsset = true
+                                scope.launch {
+                                    val seamlessPreset = withContext(Dispatchers.IO) {
+                                        CustomBrushAndPatternEngine.bakeCurrentTileSeamless(context, draft)
+                                    }
+                                    isImportingAsset = false
+                                    if (seamlessPreset != null) {
+                                        draft = seamlessPreset
+                                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        Toast.makeText(context, "Blended tile edges seamlessly", Toast.LENGTH_SHORT).show()
+                                    }
+                                }
+                            },
+                            enabled = !isImportingAsset && draft.decodeTileLayers().isNotEmpty(),
+                            label = { Text("Make Seamless", maxLines = 1) },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Rounded.AutoFixHigh,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            },
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("pattern_make_seamless_button")
+                        )
+                    }
+
+                    // Import Own PNG / Image / SVG Artwork Row
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        FilledTonalButton(
+                            onClick = {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                importImageLauncher.launch(
+                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                )
+                            },
+                            enabled = !isImportingAsset,
+                            shape = MaterialTheme.shapes.medium,
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                                .testTag("pattern_import_image_button"),
+                            contentPadding = PaddingValues(horizontal = 10.dp)
+                        ) {
+                            Icon(Icons.Rounded.Image, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Import PNG / Image", fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        FilledTonalButton(
+                            onClick = {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                importSvgLauncher.launch(arrayOf("image/svg+xml", "application/xml", "text/xml", "*/*"))
+                            },
+                            enabled = !isImportingAsset,
+                            shape = MaterialTheme.shapes.medium,
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                                .testTag("pattern_import_svg_button"),
+                            contentPadding = PaddingValues(horizontal = 10.dp)
+                        ) {
+                            Icon(Icons.Rounded.Polyline, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Import SVG", fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                    // Import Behavior Options Card
+                    Surface(
+                        color = colorScheme.surfaceContainerLow,
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(1.dp, colorScheme.outlineVariant),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Auto-Blend Seamless on Image Import",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = "Smoothly wraps opposite edges to hide hard box seams",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Switch(
+                                    checked = autoSeamlessOnImport,
+                                    onCheckedChange = { autoSeamlessOnImport = it },
+                                    modifier = Modifier.testTag("pattern_auto_seamless_switch")
+                                )
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                FilterChip(
+                                    selected = fitCoverOnImport,
+                                    onClick = { fitCoverOnImport = true },
+                                    label = { Text("Cover Tile", maxLines = 1) },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 48.dp)
+                                        .testTag("pattern_fit_cover_chip")
+                                )
+                                FilterChip(
+                                    selected = !fitCoverOnImport,
+                                    onClick = { fitCoverOnImport = false },
+                                    label = { Text("Center Motif", maxLines = 1) },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 48.dp)
+                                        .testTag("pattern_fit_motif_chip")
+                                )
+                                FilterChip(
+                                    selected = !replaceOnImport,
+                                    onClick = { replaceOnImport = !replaceOnImport },
+                                    label = { Text(if (replaceOnImport) "Replace" else "Layer +", maxLines = 1) },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 48.dp)
+                                        .testTag("pattern_import_layer_mode_chip")
+                                )
+                            }
+                        }
+                    }
                     // Saved Patterns Strip
                     Text(
                         text = "Saved Patterns (${presets.size})",
@@ -360,7 +624,7 @@ fun PatternMakerSheet(
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Icon(
-                                            imageVector = Icons.Default.GridView,
+                                            imageVector = Icons.Rounded.GridView,
                                             contentDescription = null,
                                             tint = if (preset.backgroundColor == 0xFFFFFFFF.toInt() || preset.backgroundColor == 0xFFFDF8F0.toInt() || preset.backgroundColor == 0) {
                                                 colorScheme.primary
@@ -386,7 +650,7 @@ fun PatternMakerSheet(
                                     }
                                     if (preset.id !in builtInIds) {
                                         Icon(
-                                            imageVector = Icons.Default.DeleteOutline,
+                                            imageVector = Icons.Rounded.DeleteOutline,
                                             contentDescription = "Delete ${preset.name}",
                                             tint = colorScheme.error,
                                             modifier = Modifier
@@ -473,20 +737,21 @@ fun PatternMakerSheet(
                                     color = if (selected) colorScheme.primary else colorScheme.outlineVariant
                                 ),
                                 modifier = Modifier
+                                    .minimumInteractiveComponentSize()
                                     .size(38.dp)
                                     .testTag("pattern_bg_swatch_$idx")
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     if (argb == 0) {
                                         Icon(
-                                            imageVector = Icons.Default.Close,
+                                            imageVector = Icons.Rounded.Close,
                                             contentDescription = label,
                                             tint = colorScheme.onSurfaceVariant,
                                             modifier = Modifier.size(16.dp)
                                         )
                                     } else if (selected) {
                                         Icon(
-                                            imageVector = Icons.Default.Check,
+                                            imageVector = Icons.Rounded.Check,
                                             contentDescription = label,
                                             tint = if (argb == 0xFFFFFFFF.toInt() || argb == 0xFFFDF8F0.toInt()) Color.Black else Color.White,
                                             modifier = Modifier.size(16.dp)
@@ -557,8 +822,8 @@ fun PatternMakerSheet(
                                 draft = draft.addQuickMotifToTile(LayerType.STAR, 0xFFFFB300.toInt())
                             },
                             label = { Text("+ Star") },
-                            leadingIcon = { Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(15.dp)) },
-                            modifier = Modifier.heightIn(min = 40.dp).testTag("pattern_tile_add_star")
+                            leadingIcon = { Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(15.dp)) },
+                            modifier = Modifier.heightIn(min = 48.dp).testTag("pattern_tile_add_star")
                         )
                         AssistChip(
                             onClick = {
@@ -566,8 +831,8 @@ fun PatternMakerSheet(
                                 draft = draft.addQuickMotifToTile(LayerType.CIRCLE, 0xFF00BFA5.toInt())
                             },
                             label = { Text("+ Dot") },
-                            leadingIcon = { Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(15.dp)) },
-                            modifier = Modifier.heightIn(min = 40.dp).testTag("pattern_tile_add_dot")
+                            leadingIcon = { Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(15.dp)) },
+                            modifier = Modifier.heightIn(min = 48.dp).testTag("pattern_tile_add_dot")
                         )
                         AssistChip(
                             onClick = {
@@ -575,8 +840,8 @@ fun PatternMakerSheet(
                                 draft = draft.addQuickMotifToTile(LayerType.POLYGON, 0xFFE91E63.toInt())
                             },
                             label = { Text("+ Poly") },
-                            leadingIcon = { Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(15.dp)) },
-                            modifier = Modifier.heightIn(min = 40.dp).testTag("pattern_tile_add_poly")
+                            leadingIcon = { Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(15.dp)) },
+                            modifier = Modifier.heightIn(min = 48.dp).testTag("pattern_tile_add_poly")
                         )
                         AssistChip(
                             onClick = {
@@ -584,8 +849,8 @@ fun PatternMakerSheet(
                                 draft = draft.mirrorTileLayers(horizontal = true)
                             },
                             label = { Text("Flip H") },
-                            leadingIcon = { Icon(Icons.Default.Flip, contentDescription = null, modifier = Modifier.size(15.dp)) },
-                            modifier = Modifier.heightIn(min = 40.dp).testTag("pattern_tile_flip_h")
+                            leadingIcon = { Icon(Icons.Rounded.Flip, contentDescription = null, modifier = Modifier.size(15.dp)) },
+                            modifier = Modifier.heightIn(min = 48.dp).testTag("pattern_tile_flip_h")
                         )
                         AssistChip(
                             onClick = {
@@ -593,8 +858,18 @@ fun PatternMakerSheet(
                                 draft = draft.rotateTileLayers(45f)
                             },
                             label = { Text("Rot 45°") },
-                            leadingIcon = { Icon(Icons.AutoMirrored.Filled.RotateRight, contentDescription = null, modifier = Modifier.size(15.dp)) },
-                            modifier = Modifier.heightIn(min = 40.dp).testTag("pattern_tile_rotate_45")
+                            leadingIcon = { Icon(Icons.AutoMirrored.Rounded.RotateRight, contentDescription = null, modifier = Modifier.size(15.dp)) },
+                            modifier = Modifier.heightIn(min = 48.dp).testTag("pattern_tile_rotate_45")
+                        )
+                        AssistChip(
+                            onClick = {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                draft = draft.clearTileLayers()
+                            },
+                            enabled = draft.decodeTileLayers().isNotEmpty(),
+                            label = { Text("Clear") },
+                            leadingIcon = { Icon(Icons.Rounded.DeleteOutline, contentDescription = null, modifier = Modifier.size(15.dp)) },
+                            modifier = Modifier.heightIn(min = 48.dp).testTag("pattern_tile_clear")
                         )
                     }
 
@@ -628,7 +903,7 @@ fun PatternMakerSheet(
                                 .testTag("pattern_export_tile_png_button"),
                             contentPadding = PaddingValues(horizontal = 8.dp)
                         ) {
-                            Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(4.dp))
                             Text("Tile PNG", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
                         }
@@ -652,7 +927,7 @@ fun PatternMakerSheet(
                                 .testTag("pattern_export_tile_svg_button"),
                             contentPadding = PaddingValues(horizontal = 8.dp)
                         ) {
-                            Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(4.dp))
                             Text("Tile SVG", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
                         }
@@ -680,7 +955,7 @@ fun PatternMakerSheet(
                                 .testTag("pattern_duplicate_preset_button"),
                             contentPadding = PaddingValues(horizontal = 6.dp)
                         ) {
-                            Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(15.dp))
+                            Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(15.dp))
                             Spacer(modifier = Modifier.width(4.dp))
                             Text("Duplicate", style = MaterialTheme.typography.labelSmall, maxLines = 1)
                         }
@@ -695,7 +970,7 @@ fun PatternMakerSheet(
                                 .testTag("pattern_export_pack_button"),
                             contentPadding = PaddingValues(horizontal = 6.dp)
                         ) {
-                            Icon(Icons.Default.Upload, contentDescription = null, modifier = Modifier.size(15.dp))
+                            Icon(Icons.Rounded.Upload, contentDescription = null, modifier = Modifier.size(15.dp))
                             Spacer(modifier = Modifier.width(4.dp))
                             Text("Export Pack", style = MaterialTheme.typography.labelSmall, maxLines = 1)
                         }
@@ -709,7 +984,7 @@ fun PatternMakerSheet(
                                 .testTag("pattern_import_pack_button"),
                             contentPadding = PaddingValues(horizontal = 6.dp)
                         ) {
-                            Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(15.dp))
+                            Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(15.dp))
                             Spacer(modifier = Modifier.width(4.dp))
                             Text("Import", style = MaterialTheme.typography.labelSmall, maxLines = 1)
                         }
@@ -755,7 +1030,7 @@ fun PatternMakerSheet(
                             .testTag("pattern_save_preset_button"),
                         contentPadding = PaddingValues(horizontal = 8.dp)
                     ) {
-                        Icon(Icons.Default.Save, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Icon(Icons.Rounded.Save, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
                         Text("Save", maxLines = 1)
                     }
@@ -774,7 +1049,7 @@ fun PatternMakerSheet(
                             .testTag("pattern_apply_canvas_button"),
                         contentPadding = PaddingValues(horizontal = 8.dp)
                     ) {
-                        Icon(Icons.Default.Wallpaper, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Icon(Icons.Rounded.Wallpaper, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
                         Text("Canvas", maxLines = 1)
                     }
@@ -794,7 +1069,7 @@ fun PatternMakerSheet(
                             .testTag("pattern_apply_fill_button"),
                         contentPadding = PaddingValues(horizontal = 10.dp)
                     ) {
-                        Icon(Icons.Default.FormatPaint, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Icon(Icons.Rounded.FormatPaint, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
                         Text("Fill Layer", fontWeight = FontWeight.Bold, maxLines = 1)
                     }

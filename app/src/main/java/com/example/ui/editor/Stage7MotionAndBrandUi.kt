@@ -23,14 +23,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.Movie
-import androidx.compose.material.icons.filled.Palette
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.RestartAlt
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Movie
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
@@ -117,8 +117,8 @@ fun MotionTimelineDrawer(
     Surface(
         shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
         color = cs.surfaceContainerHigh,
-        border = BorderStroke(1.dp, cs.outlineVariant),
-        tonalElevation = 8.dp,
+        border = BorderStroke(0.5.dp, cs.outlineVariant),
+        tonalElevation = 0.dp,
         modifier = modifier
             .fillMaxWidth()
             .testTag("motion_timeline_drawer")
@@ -139,7 +139,7 @@ fun MotionTimelineDrawer(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
-                        imageVector = Icons.Default.Movie,
+                        imageVector = Icons.Rounded.Movie,
                         contentDescription = null,
                         tint = cs.primary,
                         modifier = Modifier.size(18.dp)
@@ -169,7 +169,7 @@ fun MotionTimelineDrawer(
                         modifier = Modifier.testTag("motion_play_btn")
                     ) {
                         Icon(
-                            imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                            imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                             contentDescription = if (isPlaying) "Pause motion preview" else "Play motion preview",
                             tint = cs.primary
                         )
@@ -178,13 +178,13 @@ fun MotionTimelineDrawer(
                         onClick = { onPlayheadChange(0) },
                         modifier = Modifier.testTag("motion_reset_playhead_btn")
                     ) {
-                        Icon(Icons.Default.RestartAlt, contentDescription = "Reset playhead to start")
+                        Icon(Icons.Rounded.RestartAlt, contentDescription = "Reset playhead to start")
                     }
                     IconButton(
                         onClick = onClose,
                         modifier = Modifier.testTag("motion_close_btn")
                     ) {
-                        Icon(Icons.Default.Close, contentDescription = "Close motion timeline")
+                        Icon(Icons.Rounded.Close, contentDescription = "Close motion timeline")
                     }
                 }
             }
@@ -274,7 +274,7 @@ fun MotionTimelineDrawer(
                         .testTag("motion_add_keyframe_btn"),
                     contentPadding = PaddingValues(horizontal = 10.dp)
                 ) {
-                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
                     Text("Keyframe", style = MaterialTheme.typography.labelMedium)
                 }
@@ -295,7 +295,7 @@ fun MotionTimelineDrawer(
                         .testTag("motion_clear_btn"),
                     contentPadding = PaddingValues(horizontal = 10.dp)
                 ) {
-                    Icon(Icons.Default.DeleteOutline, contentDescription = "Clear track keyframes", modifier = Modifier.size(16.dp))
+                    Icon(Icons.Rounded.DeleteOutline, contentDescription = "Clear track keyframes", modifier = Modifier.size(16.dp))
                 }
                 Button(
                     onClick = onExportMotionGif,
@@ -335,8 +335,8 @@ fun BrandKitManagerDialog(
         Surface(
             shape = RoundedCornerShape(24.dp),
             color = cs.surfaceContainer,
-            border = BorderStroke(1.dp, cs.outlineVariant),
-            tonalElevation = 6.dp,
+            border = BorderStroke(0.5.dp, cs.outlineVariant),
+            tonalElevation = 0.dp,
             modifier = Modifier
                 .fillMaxWidth(0.92f)
                 .heightIn(max = 580.dp)
@@ -353,7 +353,7 @@ fun BrandKitManagerDialog(
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
-                            imageVector = Icons.Default.Palette,
+                            imageVector = Icons.Rounded.Palette,
                             contentDescription = null,
                             tint = cs.primary,
                             modifier = Modifier.size(22.dp)
@@ -369,7 +369,7 @@ fun BrandKitManagerDialog(
                         onClick = onDismiss,
                         modifier = Modifier.testTag("brand_kit_close_btn")
                     ) {
-                        Icon(Icons.Default.Close, contentDescription = "Close brand kits")
+                        Icon(Icons.Rounded.Close, contentDescription = "Close brand kits")
                     }
                 }
 
@@ -382,7 +382,7 @@ fun BrandKitManagerDialog(
                         .heightIn(min = 48.dp)
                         .testTag("brand_kit_extract_btn")
                 ) {
-                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
                     Text("Extract Brand Kit from Current Artboard", style = MaterialTheme.typography.labelLarge)
                 }
@@ -428,7 +428,7 @@ fun BrandKitManagerDialog(
                                         onClick = { onDeleteKit(kit.id) },
                                         modifier = Modifier.testTag("brand_kit_delete_${kit.id}")
                                     ) {
-                                        Icon(Icons.Default.DeleteOutline, contentDescription = "Delete brand kit")
+                                        Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete brand kit")
                                     }
                                 }
 

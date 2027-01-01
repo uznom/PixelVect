@@ -11,9 +11,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.AlignHorizontalLeft
-import androidx.compose.material.icons.automirrored.filled.AlignHorizontalRight
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.automirrored.rounded.AlignHorizontalLeft
+import androidx.compose.material.icons.automirrored.rounded.AlignHorizontalRight
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -85,6 +85,7 @@ fun InspectorPanel(
     onOpenBrushStudio: () -> Unit = {},
     onOpenPatternMaker: () -> Unit = {},
     gizmo3DActive: Boolean = false,
+    showHeader: Boolean = true,
     onIntent: (EditorIntent) -> Unit = {}
 ) {
     val colorScheme = MaterialTheme.colorScheme
@@ -131,106 +132,130 @@ fun InspectorPanel(
     Column(
         modifier = modifier
             .verticalScroll(scrollState)
-            .padding(horizontal = 12.dp, vertical = 10.dp)
+            .padding(horizontal = 12.dp, vertical = if (showHeader) 10.dp else 6.dp)
             .testTag("inspector_panel"),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        // Compact Layer Header with Inline Rename Trigger & Quick Actions
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
+        if (showHeader) {
+            // Compact Layer Header with Inline Rename Trigger & Quick Actions
             Row(
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Text(
-                    text = selectedLayer.name,
-                    style = MaterialTheme.typography.titleSmall,
-                    color = colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false)
-                )
-                Surface(
-                    color = colorScheme.primaryContainer,
-                    shape = RoundedCornerShape(4.dp)
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Text(
-                        text = selectedLayer.type.name.replace("_", " "),
-                        style = MaterialTheme.typography.labelSmall,
-                        fontFamily = MonoFontFamily,
-                        color = colorScheme.onPrimaryContainer,
-                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                        text = selectedLayer.name,
+                        style = MaterialTheme.typography.titleSmall,
+                        color = colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    Surface(
+                        color = colorScheme.primaryContainer,
+                        shape = RoundedCornerShape(4.dp)
+                    ) {
+                        Text(
+                            text = selectedLayer.type.name.replace("_", " "),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontFamily = MonoFontFamily,
+                            color = colorScheme.onPrimaryContainer,
+                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                        )
+                    }
+                }
+                IconButton(
+                    onClick = { showRenameDialog = true },
+                    modifier = Modifier.size(48.dp).testTag("inspector_rename_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.DriveFileRenameOutline,
+                        contentDescription = "Rename Layer",
+                        tint = colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp)
                     )
                 }
             }
-            IconButton(
-                onClick = { showRenameDialog = true },
-                modifier = Modifier.size(34.dp).testTag("inspector_rename_button")
-            ) {
-                Icon(
-                    imageVector = Icons.Default.DriveFileRenameOutline,
-                    contentDescription = "Rename Layer",
-                    tint = colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(18.dp)
-                )
-            }
         }
 
-        // Connected Quick Action Bar: Copy / Duplicate / Delete
+        // Connected Quick Action Bar: Copy / Duplicate / Delete (+ Rename when embedded)
         Row(
             modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)
         ) {
             FilledTonalButton(
                 onClick = { onIntent(EditorIntent.CopySelected) },
+                colors = ButtonDefaults.filledTonalButtonColors(
+                    containerColor = colorScheme.surfaceContainerHigh,
+                    contentColor = colorScheme.onSurface
+                ),
+                border = BorderStroke(0.75.dp, colorScheme.outlineVariant.copy(alpha = 0.65f)),
                 shape = ButtonGroupDefaults.connectedLeadingButtonShape,
                 modifier = Modifier
                     .weight(1f)
-                    .heightIn(min = 36.dp)
+                    .heightIn(min = 48.dp)
                     .testTag("inspector_copy_button"),
                 contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp)
             ) {
-                Icon(Icons.Default.ContentCopy, contentDescription = "Copy", modifier = Modifier.size(14.dp))
+                Icon(Icons.Rounded.ContentCopy, contentDescription = "Copy", modifier = Modifier.size(14.dp))
                 Spacer(modifier = Modifier.width(4.dp))
-                Text("Copy", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                Text("Copy", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
             }
             FilledTonalButton(
                 onClick = onDuplicate,
                 colors = ButtonDefaults.filledTonalButtonColors(
-                    containerColor = colorScheme.primaryContainer,
-                    contentColor = colorScheme.onPrimaryContainer
+                    containerColor = colorScheme.surfaceContainerHigh,
+                    contentColor = colorScheme.onSurface
                 ),
-                shape = RoundedCornerShape(4.dp),
+                border = BorderStroke(0.75.dp, colorScheme.outlineVariant.copy(alpha = 0.65f)),
+                shape = RoundedCornerShape(6.dp),
                 modifier = Modifier
                     .weight(1f)
-                    .heightIn(min = 36.dp)
+                    .heightIn(min = 48.dp)
                     .testTag("inspector_duplicate_button"),
                 contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp)
             ) {
-                Icon(Icons.Default.ControlPointDuplicate, contentDescription = "Duplicate", modifier = Modifier.size(14.dp))
+                Icon(Icons.Rounded.ControlPointDuplicate, contentDescription = "Duplicate", modifier = Modifier.size(14.dp))
                 Spacer(modifier = Modifier.width(4.dp))
-                Text("Dup", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                Text("Dup", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
             }
             FilledTonalButton(
                 onClick = onDelete,
                 colors = ButtonDefaults.filledTonalButtonColors(
-                    containerColor = colorScheme.errorContainer,
-                    contentColor = colorScheme.onErrorContainer
+                    containerColor = colorScheme.errorContainer.copy(alpha = 0.45f),
+                    contentColor = colorScheme.error
                 ),
+                border = BorderStroke(0.75.dp, colorScheme.error.copy(alpha = 0.25f)),
                 shape = ButtonGroupDefaults.connectedTrailingButtonShape,
                 modifier = Modifier
                     .weight(1f)
-                    .heightIn(min = 36.dp)
+                    .heightIn(min = 48.dp)
                     .testTag("inspector_delete_button"),
                 contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp)
             ) {
-                Icon(Icons.Default.Delete, contentDescription = "Delete", modifier = Modifier.size(14.dp))
+                Icon(Icons.Rounded.Delete, contentDescription = "Delete", modifier = Modifier.size(14.dp))
                 Spacer(modifier = Modifier.width(4.dp))
-                Text("Del", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                Text("Del", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
+            }
+            if (!showHeader) {
+                Spacer(modifier = Modifier.width(4.dp))
+                FilledTonalIconButton(
+                    onClick = { showRenameDialog = true },
+                    modifier = Modifier.size(48.dp).testTag("inspector_rename_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.DriveFileRenameOutline,
+                        contentDescription = "Rename Layer",
+                        tint = colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
             }
         }
 
@@ -257,7 +282,7 @@ fun InspectorPanel(
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Icon(
-                                Icons.Default.Brush,
+                                Icons.Rounded.Brush,
                                 contentDescription = null,
                                 tint = colorScheme.onSecondaryContainer,
                                 modifier = Modifier.size(16.dp)
@@ -281,15 +306,15 @@ fun InspectorPanel(
                             TextButton(
                                 onClick = onOpenBrushStudio,
                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
-                                modifier = Modifier.height(30.dp).testTag("inspector_edit_brush_button")
+                                modifier = Modifier.heightIn(min = 48.dp).testTag("inspector_edit_brush_button")
                             ) {
                                 Text("Edit", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                             }
                             IconButton(
                                 onClick = { onIntent(EditorIntent.ClearCustomBrushFromSelected) },
-                                modifier = Modifier.size(28.dp).testTag("inspector_clear_brush_button")
+                                modifier = Modifier.size(48.dp).testTag("inspector_clear_brush_button")
                             ) {
-                                Icon(Icons.Default.Close, contentDescription = "Clear Custom Brush", modifier = Modifier.size(15.dp))
+                                Icon(Icons.Rounded.Close, contentDescription = "Clear Custom Brush", modifier = Modifier.size(16.dp))
                             }
                         }
                     }
@@ -311,7 +336,7 @@ fun InspectorPanel(
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Icon(
-                                Icons.Default.AutoAwesomeMosaic,
+                                Icons.Rounded.AutoAwesomeMosaic,
                                 contentDescription = null,
                                 tint = colorScheme.onTertiaryContainer,
                                 modifier = Modifier.size(16.dp)
@@ -335,15 +360,15 @@ fun InspectorPanel(
                             TextButton(
                                 onClick = onOpenPatternMaker,
                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
-                                modifier = Modifier.height(30.dp).testTag("inspector_edit_pattern_button")
+                                modifier = Modifier.heightIn(min = 48.dp).testTag("inspector_edit_pattern_button")
                             ) {
                                 Text("Edit", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                             }
                             IconButton(
                                 onClick = { onIntent(EditorIntent.ClearCustomPatternFromSelected) },
-                                modifier = Modifier.size(28.dp).testTag("inspector_clear_pattern_button")
+                                modifier = Modifier.size(48.dp).testTag("inspector_clear_pattern_button")
                             ) {
-                                Icon(Icons.Default.Close, contentDescription = "Clear Pattern Fill", modifier = Modifier.size(15.dp))
+                                Icon(Icons.Rounded.Close, contentDescription = "Clear Pattern Fill", modifier = Modifier.size(16.dp))
                             }
                         }
                     }
@@ -440,6 +465,9 @@ fun InspectorPanel(
         var draftName by remember(selectedLayer.id) { mutableStateOf(selectedLayer.name) }
         AlertDialog(
             onDismissRequest = { showRenameDialog = false },
+            containerColor = com.example.ui.theme.LocalHyperColors.current.cardSurface,
+            tonalElevation = 0.dp,
+            shape = RoundedCornerShape(24.dp),
             title = { Text("Rename Layer") },
             text = {
                 OutlinedTextField(
@@ -486,7 +514,7 @@ private fun LayoutTabContent(
     var blendCurvedSpine by remember { mutableStateOf(false) }
     var showSaveSymbolDialog by remember { mutableStateOf(false) }
 
-    InspectorCardSection(title = "Precision Position D-Pad", initiallyExpanded = true) {
+    InspectorCardSection(title = "Precision Position D-Pad", initiallyExpanded = false) {
         PositionDPadPanel(
             layer = selectedLayer,
             nudgeStepPx = nudgeStepPx,
@@ -553,7 +581,7 @@ private fun LayoutTabContent(
                     .testTag("inspector_aspect_lock_chain_button")
             ) {
                 Icon(
-                    imageVector = if (selectedLayer.aspectLocked) Icons.Default.Link else Icons.Default.LinkOff,
+                    imageVector = if (selectedLayer.aspectLocked) Icons.Rounded.Link else Icons.Rounded.LinkOff,
                     contentDescription = if (selectedLayer.aspectLocked) "Unlock Aspect Ratio" else "Lock Aspect Ratio",
                     modifier = Modifier.size(20.dp)
                 )
@@ -601,7 +629,18 @@ private fun LayoutTabContent(
         )
 
         Spacer(modifier = Modifier.height(8.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        val hyperSwitchColors = SwitchDefaults.colors(
+            checkedThumbColor = Color.White,
+            checkedTrackColor = colorScheme.primary,
+            checkedBorderColor = Color.Transparent,
+            uncheckedThumbColor = Color.White,
+            uncheckedTrackColor = colorScheme.surfaceVariant,
+            uncheckedBorderColor = Color.Transparent
+        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
             Column(modifier = Modifier.weight(1f)) {
                 InspectorPropertyLabel(
                     if (selectedLayer.aspectLocked) "Aspect Ratio: Locked (Proportional)" else "Aspect Ratio: Unlocked (Free Stretch)"
@@ -615,10 +654,15 @@ private fun LayoutTabContent(
             Switch(
                 checked = selectedLayer.aspectLocked,
                 onCheckedChange = { onUpdate(selectedLayer.copy(aspectLocked = it)) },
+                colors = hyperSwitchColors,
                 modifier = Modifier.testTag("inspector_aspect_lock_switch")
             )
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Spacer(modifier = Modifier.height(6.dp))
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
             Column(modifier = Modifier.weight(1f)) {
                 InspectorPropertyLabel("Clip to Layer Below (↳)")
                 Text(
@@ -630,10 +674,15 @@ private fun LayoutTabContent(
             Switch(
                 checked = selectedLayer.clipToBelow,
                 onCheckedChange = { onIntent(EditorIntent.ToggleClipToBelow(selectedLayer.id)) },
+                colors = hyperSwitchColors,
                 modifier = Modifier.testTag("inspector_clip_to_below_switch")
             )
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Spacer(modifier = Modifier.height(6.dp))
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
             Column(modifier = Modifier.weight(1f)) {
                 InspectorPropertyLabel("Base Clipping Mask")
                 Text(
@@ -645,6 +694,7 @@ private fun LayoutTabContent(
             Switch(
                 checked = selectedLayer.isClippingMask,
                 onCheckedChange = { onIntent(EditorIntent.ToggleClippingMask(selectedLayer.id)) },
+                colors = hyperSwitchColors,
                 modifier = Modifier.testTag("inspector_clipping_mask_switch")
             )
         }
@@ -674,7 +724,7 @@ private fun LayoutTabContent(
                     .heightIn(min = 44.dp)
                     .testTag("inspector_make_clipping_mask_group")
             ) {
-                Icon(Icons.Default.SubdirectoryArrowRight, contentDescription = null, modifier = Modifier.size(18.dp))
+                Icon(Icons.Rounded.SubdirectoryArrowRight, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(8.dp))
                 Text("Make Clipping Mask (Top Object Clips Selection)", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
             }
@@ -693,7 +743,7 @@ private fun LayoutTabContent(
                     .heightIn(min = 42.dp)
                     .testTag("inspector_flip_h")
             ) {
-                Icon(Icons.Default.Flip, contentDescription = null, modifier = Modifier.size(16.dp))
+                Icon(Icons.Rounded.Flip, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(modifier = Modifier.width(6.dp))
                 Text("Flip H", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
             }
@@ -704,7 +754,7 @@ private fun LayoutTabContent(
                     .heightIn(min = 42.dp)
                     .testTag("inspector_flip_v")
             ) {
-                Icon(Icons.Default.SwapVert, contentDescription = null, modifier = Modifier.size(16.dp))
+                Icon(Icons.Rounded.SwapVert, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(modifier = Modifier.width(6.dp))
                 Text("Flip V", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
             }
@@ -721,7 +771,7 @@ private fun LayoutTabContent(
                 .heightIn(min = 48.dp)
                 .testTag("inspector_repeat_button")
         ) {
-            Icon(Icons.Default.AutoAwesomeMotion, contentDescription = null, modifier = Modifier.size(18.dp))
+            Icon(Icons.Rounded.AutoAwesomeMotion, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(modifier = Modifier.width(8.dp))
             Text("Repeat Object (Radial / Grid / Step)", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
         }
@@ -734,12 +784,12 @@ private fun LayoutTabContent(
             verticalAlignment = Alignment.CenterVertically
         ) {
             val alignActions = listOf(
-                Triple(Icons.AutoMirrored.Filled.AlignHorizontalLeft, "Align Left", LayerAlignment.LEFT),
-                Triple(Icons.Default.AlignHorizontalCenter, "Center Horizontally", LayerAlignment.CENTER_H),
-                Triple(Icons.AutoMirrored.Filled.AlignHorizontalRight, "Align Right", LayerAlignment.RIGHT),
-                Triple(Icons.Default.AlignVerticalTop, "Align Top", LayerAlignment.TOP),
-                Triple(Icons.Default.AlignVerticalCenter, "Center Vertically", LayerAlignment.MIDDLE_V),
-                Triple(Icons.Default.AlignVerticalBottom, "Align Bottom", LayerAlignment.BOTTOM)
+                Triple(Icons.AutoMirrored.Rounded.AlignHorizontalLeft, "Align Left", LayerAlignment.LEFT),
+                Triple(Icons.Rounded.AlignHorizontalCenter, "Center Horizontally", LayerAlignment.CENTER_H),
+                Triple(Icons.AutoMirrored.Rounded.AlignHorizontalRight, "Align Right", LayerAlignment.RIGHT),
+                Triple(Icons.Rounded.AlignVerticalTop, "Align Top", LayerAlignment.TOP),
+                Triple(Icons.Rounded.AlignVerticalCenter, "Center Vertically", LayerAlignment.MIDDLE_V),
+                Triple(Icons.Rounded.AlignVerticalBottom, "Align Bottom", LayerAlignment.BOTTOM)
             )
             alignActions.forEach { (icon, desc, alignment) ->
                 FilledTonalIconButton(
@@ -809,7 +859,7 @@ private fun LayoutTabContent(
 
     // Illustrator Object Blend Tool (Shape & Color Morphing)
     if (selectedCount >= 2) {
-        InspectorCardSection(title = "Object Blend (Shape & Color Morph)", initiallyExpanded = true) {
+        InspectorCardSection(title = "Object Blend (Shape & Color Morph)", initiallyExpanded = false) {
             InspectorPropertyLabel("Blend Steps (${blendSteps.roundToInt()})")
             InspectorSlider(
                 value = blendSteps,
@@ -834,13 +884,13 @@ private fun LayoutTabContent(
                     .heightIn(min = 48.dp)
                     .testTag("inspector_blend_generate")
             ) {
-                Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
+                Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(8.dp))
                 Text("Generate Blend (${blendSteps.roundToInt()} Steps)", fontWeight = FontWeight.Bold)
             }
         }
 
-        InspectorCardSection(title = "Live Non-Destructive Pathfinder Group", initiallyExpanded = true) {
+        InspectorCardSection(title = "Live Non-Destructive Pathfinder Group", initiallyExpanded = false) {
             Text(
                 text = "Combine selected layers into a live compound shape while keeping child layers editable.",
                 style = MaterialTheme.typography.bodySmall,
@@ -882,7 +932,7 @@ private fun LayoutTabContent(
                     .testTag("inspector_make_symbol_button"),
                 contentPadding = PaddingValues(horizontal = 8.dp)
             ) {
-                Icon(Icons.Default.Widgets, contentDescription = null, modifier = Modifier.size(16.dp))
+                Icon(Icons.Rounded.Widgets, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(modifier = Modifier.width(4.dp))
                 Text("Make Symbol", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
             }
@@ -899,7 +949,7 @@ private fun LayoutTabContent(
                         .testTag("inspector_sync_symbol_button"),
                     contentPadding = PaddingValues(horizontal = 8.dp)
                 ) {
-                    Icon(Icons.Default.Sync, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Icon(Icons.Rounded.Sync, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(4.dp))
                     Text("Sync All", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                 }
@@ -933,7 +983,7 @@ private fun LayoutTabContent(
                         label = { Text(sym.name, style = MaterialTheme.typography.labelSmall) },
                         trailingIcon = {
                             Icon(
-                                imageVector = Icons.Default.Close,
+                                imageVector = Icons.Rounded.Close,
                                 contentDescription = "Delete symbol",
                                 modifier = Modifier
                                     .size(14.dp)
@@ -951,6 +1001,9 @@ private fun LayoutTabContent(
         var symName by remember { mutableStateOf(selectedLayer.name) }
         AlertDialog(
             onDismissRequest = { showSaveSymbolDialog = false },
+            containerColor = com.example.ui.theme.LocalHyperColors.current.cardSurface,
+            tonalElevation = 0.dp,
+            shape = RoundedCornerShape(24.dp),
             title = { Text("Create Reusable Symbol") },
             text = {
                 OutlinedTextField(
@@ -1122,7 +1175,7 @@ private fun StyleTabContent(
                         .heightIn(min = 48.dp)
                         .testTag("inspector_pick_photo_texture")
                 ) {
-                    Icon(Icons.Default.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Rounded.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         if (selectedLayer.textureType == "image" && !selectedLayer.textureImageUri.isNullOrEmpty()) {
@@ -1181,7 +1234,7 @@ private fun StyleTabContent(
                             .heightIn(min = 44.dp)
                             .testTag("inspector_gradient_handles_button")
                     ) {
-                        Icon(Icons.Default.Gradient, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Rounded.Gradient, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(if (gradientHandleEditMode) "Done Editing Gradient Handles" else "Drag Gradient Handles on Canvas")
                     }
@@ -1257,7 +1310,7 @@ private fun StyleTabContent(
                             .heightIn(min = 44.dp)
                             .testTag("inspector_freeform_pins_toggle")
                     ) {
-                        Icon(Icons.Default.Grain, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Icon(Icons.Rounded.Grain, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
                             if (freeformGradientEditMode) "Done Pin Drag" else "Drag Color Pins",
@@ -1442,7 +1495,7 @@ private fun StyleTabContent(
                     .heightIn(min = 44.dp)
                     .testTag("inspector_outline_stroke_button")
             ) {
-                Icon(Icons.Default.BorderOuter, contentDescription = null, modifier = Modifier.size(16.dp))
+                Icon(Icons.Rounded.BorderOuter, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(modifier = Modifier.width(6.dp))
                 Text("Outline Stroke to Editable Path", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
             }
@@ -1611,7 +1664,7 @@ private fun StyleTabContent(
         )
     }
 
-    InspectorCardSection(title = "Graphic Styles & Presets", initiallyExpanded = true) {
+    InspectorCardSection(title = "Graphic Styles & Presets", initiallyExpanded = false) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -1624,7 +1677,7 @@ private fun StyleTabContent(
                     .testTag("inspector_copy_style_button"),
                 contentPadding = PaddingValues(horizontal = 8.dp)
             ) {
-                Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(modifier = Modifier.width(6.dp))
                 Text("Copy Style", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
             }
@@ -1637,7 +1690,7 @@ private fun StyleTabContent(
                     .testTag("inspector_paste_style_button"),
                 contentPadding = PaddingValues(horizontal = 8.dp)
             ) {
-                Icon(Icons.Default.FormatPaint, contentDescription = null, modifier = Modifier.size(16.dp))
+                Icon(Icons.Rounded.FormatPaint, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(modifier = Modifier.width(6.dp))
                 Text("Paste Style", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
             }
@@ -1682,7 +1735,7 @@ private fun StyleTabContent(
                                 onClick = { onIntent(EditorIntent.DeleteGraphicStylePreset(preset.id)) },
                                 modifier = Modifier.size(20.dp)
                             ) {
-                                Icon(Icons.Default.Close, contentDescription = "Delete Preset", modifier = Modifier.size(14.dp))
+                                Icon(Icons.Rounded.Close, contentDescription = "Delete Preset", modifier = Modifier.size(14.dp))
                             }
                         }
                     }
@@ -1695,7 +1748,7 @@ private fun StyleTabContent(
                     .testTag("inspector_save_style_preset_button"),
                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
             ) {
-                Icon(Icons.Default.BookmarkAdd, contentDescription = null, modifier = Modifier.size(16.dp))
+                Icon(Icons.Rounded.BookmarkAdd, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(modifier = Modifier.width(4.dp))
                 Text("Save", style = MaterialTheme.typography.labelSmall)
             }
@@ -1706,6 +1759,9 @@ private fun StyleTabContent(
         var presetName by remember { mutableStateOf("") }
         AlertDialog(
             onDismissRequest = { showSaveStyleDialog = false },
+            containerColor = com.example.ui.theme.LocalHyperColors.current.cardSurface,
+            tonalElevation = 0.dp,
+            shape = RoundedCornerShape(24.dp),
             title = { Text("Save Graphic Style") },
             text = {
                 OutlinedTextField(
@@ -1807,7 +1863,7 @@ private fun EffectsTabContent(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Icon(Icons.Default.Tune, contentDescription = null, tint = colorScheme.primary, modifier = Modifier.size(18.dp))
+                Icon(Icons.Rounded.Tune, contentDescription = null, tint = colorScheme.primary, modifier = Modifier.size(18.dp))
                 Text(
                     "Adjustment Layer: color grading, curves, levels, and filters below apply non-destructively to all layers underneath.",
                     style = MaterialTheme.typography.labelSmall,
@@ -2010,7 +2066,7 @@ private fun EffectsTabContent(
     }
 
     if (selectedLayer.supportsTrue3D) {
-        InspectorCardSection(title = "True 3D Studio Engine (Vector & Text)", initiallyExpanded = true) {
+        InspectorCardSection(title = "True 3D Studio Engine (Vector & Text)", initiallyExpanded = false) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 InspectorPropertyLabel("Enable True 3D Studio Engine", modifier = Modifier.weight(1f))
                 Switch(
@@ -2039,7 +2095,7 @@ private fun EffectsTabContent(
                             .heightIn(min = 48.dp)
                             .testTag("inspector_3d_gizmo_toggle")
                     ) {
-                        Icon(Icons.Default.ViewInAr, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Rounded.ViewInAr, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(if (gizmo3DActive) "Hide 3D Trackball" else "On-Canvas 3D Trackball", style = MaterialTheme.typography.labelSmall)
                     }
@@ -2132,11 +2188,26 @@ private fun EffectsTabContent(
                         InspectorSlider(
                             value = selectedLayer.inflateVolume,
                             min = 0.1f,
-                            max = 1.5f,
+                            max = 2.0f,
                             onValueChange = { vol -> onUpdate(selectedLayer.updateProStyle { copy(inflateVolume = vol) }) }
                         )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            listOf(0.5f to "Soft", 1.0f to "Plump", 1.5f to "Balloon", 2.0f to "Mega").forEach { (preset, lbl) ->
+                                FilterChip(
+                                    selected = kotlin.math.abs(selectedLayer.inflateVolume - preset) < 0.08f,
+                                    onClick = { onUpdate(selectedLayer.updateProStyle { copy(inflateVolume = preset) }) },
+                                    label = { Text("$lbl ${(preset * 100).roundToInt()}%", style = MaterialTheme.typography.labelSmall) },
+                                    modifier = Modifier.testTag("inspector_3d_inflate_preset_${(preset * 100).roundToInt()}")
+                                )
+                            }
+                        }
                         InspectorPropertyLabel("Pillow Depth (${selectedLayer.depth3D.roundToInt()}px)")
-                        InspectorSlider(selectedLayer.depth3D, 4f, 90f, { onUpdate(selectedLayer.copy(depth3D = it)) })
+                        InspectorSlider(selectedLayer.depth3D, 4f, 140f, { onUpdate(selectedLayer.copy(depth3D = it)) })
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             InspectorPropertyLabel("Inflate Both Sides (Full 3D Pillow)", modifier = Modifier.weight(1f))
                             Switch(
@@ -2357,25 +2428,25 @@ private fun EffectsTabContent(
                 max = 30f,
                 onValueChange = { onUpdate(selectedLayer.copy(embossBevel = it)) }
             )
-            InspectorPropertyLabel("Intensity (${(selectedLayer.embossIntensity * 100).roundToInt()}%)")
+            InspectorPropertyLabel("Intensity (${selectedLayer.embossIntensity.roundToInt()}%)")
             InspectorSlider(
-                value = selectedLayer.embossIntensity,
+                value = selectedLayer.embossIntensity.coerceIn(0f, 100f),
                 min = 0f,
-                max = 1f,
+                max = 100f,
                 onValueChange = { onUpdate(selectedLayer.copy(embossIntensity = it)) }
             )
-            InspectorPropertyLabel("Ambient Light (${(selectedLayer.embossAmbient * 100).roundToInt()}%)")
+            InspectorPropertyLabel("Ambient Light (${selectedLayer.embossAmbient.roundToInt()}%)")
             InspectorSlider(
-                value = selectedLayer.embossAmbient,
+                value = selectedLayer.embossAmbient.coerceIn(0f, 100f),
                 min = 0f,
-                max = 1f,
+                max = 100f,
                 onValueChange = { onUpdate(selectedLayer.copy(embossAmbient = it)) }
             )
-            InspectorPropertyLabel("Specular Hardness (${(selectedLayer.embossSpecular * 100).roundToInt()}%)")
+            InspectorPropertyLabel("Specular Hardness (${selectedLayer.embossSpecular.roundToInt()}%)")
             InspectorSlider(
-                value = selectedLayer.embossSpecular,
+                value = selectedLayer.embossSpecular.coerceIn(0f, 100f),
                 min = 0f,
-                max = 1f,
+                max = 100f,
                 onValueChange = { onUpdate(selectedLayer.copy(embossSpecular = it)) }
             )
         }
@@ -2655,8 +2726,9 @@ private fun EffectsTabContent(
     }
 
     InspectorCardSection(
-        title = "Gaussian Blur & Layer Overlays",
+        title = "Blur, Noise & Layer Overlays",
         initiallyExpanded = selectedLayer.gaussianBlurRadius > 0.1f ||
+            selectedLayer.grainAmount > 0.5f ||
             selectedLayer.colorOverlayEnabled ||
             selectedLayer.gradientOverlayEnabled ||
             selectedLayer.patternOverlayEnabled
@@ -2665,9 +2737,56 @@ private fun EffectsTabContent(
         InspectorSlider(
             value = selectedLayer.gaussianBlurRadius,
             min = 0f,
-            max = 32f,
+            max = 48f,
             onValueChange = { onUpdate(selectedLayer.copy(gaussianBlurRadius = it)) }
         )
+        HorizontalDivider(modifier = Modifier.padding(vertical = 6.dp))
+        InspectorDropdown(
+            label = "Noise Type",
+            selectedLabel = selectedLayer.noiseType.label,
+            options = com.example.data.model.NoiseType.entries.map { it to it.label },
+            onSelect = { nType ->
+                onUpdate(
+                    selectedLayer.copy(
+                        grainAmount = if (selectedLayer.grainAmount < 1f) 28f else selectedLayer.grainAmount
+                    ).updateProStyle {
+                        copy(
+                            noiseType = nType,
+                            noiseMonochrome = if (nType == com.example.data.model.NoiseType.RGB_COLOR) false else noiseMonochrome
+                        )
+                    }
+                )
+            },
+            testTagPrefix = "inspector_noise_type_dropdown"
+        )
+        InspectorPropertyLabel("Noise Amount (${selectedLayer.grainAmount.roundToInt()}%)")
+        InspectorSlider(
+            value = selectedLayer.grainAmount,
+            min = 0f,
+            max = 100f,
+            onValueChange = { onUpdate(selectedLayer.copy(grainAmount = it)) }
+        )
+        if (selectedLayer.grainAmount > 0.5f) {
+            InspectorPropertyLabel("Noise Scale (${String.format(java.util.Locale.US, "%.2f", selectedLayer.noiseScale)}x)")
+            InspectorSlider(
+                value = selectedLayer.noiseScale,
+                min = 0.25f,
+                max = 4f,
+                onValueChange = { s -> onUpdate(selectedLayer.updateProStyle { copy(noiseScale = s) }) }
+            )
+            if (selectedLayer.noiseType != com.example.data.model.NoiseType.RGB_COLOR) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    InspectorPropertyLabel("Monochrome", modifier = Modifier.weight(1f))
+                    Switch(
+                        checked = selectedLayer.noiseMonochrome,
+                        onCheckedChange = { mono ->
+                            onUpdate(selectedLayer.updateProStyle { copy(noiseMonochrome = mono) })
+                        },
+                        modifier = Modifier.testTag("inspector_noise_mono_switch")
+                    )
+                }
+            }
+        }
         HorizontalDivider(modifier = Modifier.padding(vertical = 6.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             InspectorPropertyLabel("Color Overlay Tint", modifier = Modifier.weight(1f))
@@ -2946,11 +3065,38 @@ private fun EffectsTabContent(
                 .heightIn(min = 48.dp)
                 .testTag("inspector_perspective_drag_button")
         ) {
-            Icon(Icons.Default.Transform, contentDescription = null, modifier = Modifier.size(18.dp))
+            Icon(Icons.Rounded.Transform, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(modifier = Modifier.width(8.dp))
             Text(if (perspectiveEditMode) "Done Dragging 4 Corners" else "Drag 4 Corners on Canvas")
         }
         Spacer(modifier = Modifier.height(8.dp))
+        InspectorPropertyLabel("Mockup Presets")
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            PerspectiveMockupPreset.entries.forEach { preset ->
+                FilterChip(
+                    selected = selectedLayer.mockupPreset == preset && (preset != PerspectiveMockupPreset.FREEFORM || hasWarp),
+                    onClick = { onIntent(EditorIntent.ApplyPerspectiveMockupPreset(selectedLayer.id, preset)) },
+                    label = { Text(preset.label, style = MaterialTheme.typography.labelSmall) },
+                    modifier = Modifier.testTag("inspector_mockup_preset_${preset.name.lowercase()}")
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(6.dp))
+        InspectorPropertyLabel("Surface Shading (${(selectedLayer.mockupSurfaceShading * 100).roundToInt()}%)")
+        InspectorSlider(
+            value = selectedLayer.mockupSurfaceShading,
+            min = 0f,
+            max = 1f,
+            onValueChange = { shading ->
+                onUpdate(selectedLayer.updateProStyle { copy(mockupSurfaceShading = shading) })
+            }
+        )
+        Spacer(modifier = Modifier.height(6.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             InspectorPropertyLabel("Perspective Grid Overlay", modifier = Modifier.weight(1f))
             Switch(
@@ -2970,7 +3116,7 @@ private fun EffectsTabContent(
         InspectorPropertyLabel("Bottom-Left (${selectedLayer.quadBottomLeftX.roundToInt()}, ${selectedLayer.quadBottomLeftY.roundToInt()})")
         InspectorSlider(selectedLayer.quadBottomLeftX, -150f, 150f, { onUpdate(selectedLayer.copy(quadBottomLeftX = it)) })
         InspectorSlider(selectedLayer.quadBottomLeftY, -150f, 150f, { onUpdate(selectedLayer.copy(quadBottomLeftY = it)) })
-        if (hasWarp) {
+        if (hasWarp || selectedLayer.mockupSurfaceShading > 0.01f) {
             TextButton(
                 onClick = {
                     onUpdate(
@@ -2980,7 +3126,11 @@ private fun EffectsTabContent(
                             quadBottomRightX = 0f, quadBottomRightY = 0f,
                             quadBottomLeftX = 0f, quadBottomLeftY = 0f
                         ).updateProStyle {
-                            copy(perspectivePinModeActive = false)
+                            copy(
+                                perspectivePinModeActive = false,
+                                mockupPreset = PerspectiveMockupPreset.FREEFORM,
+                                mockupSurfaceShading = 0f
+                            )
                         }
                     )
                 }
@@ -3006,7 +3156,7 @@ private fun EffectsTabContent(
                 .heightIn(min = 44.dp)
                 .testTag("inspector_erase_color_eyedropper")
         ) {
-            Icon(Icons.Default.Colorize, contentDescription = null, modifier = Modifier.size(18.dp))
+            Icon(Icons.Rounded.Colorize, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(modifier = Modifier.width(8.dp))
             Text("Pick Color from Canvas")
         }
@@ -3078,7 +3228,7 @@ private fun EffectsTabContent(
                 .heightIn(min = 48.dp)
                 .testTag("inspector_open_mask_brush")
         ) {
-            Icon(Icons.Default.Brush, contentDescription = null, modifier = Modifier.size(18.dp))
+            Icon(Icons.Rounded.Brush, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(modifier = Modifier.width(8.dp))
             Text("Paint Layer Mask on Canvas")
         }
@@ -3114,7 +3264,7 @@ private fun EffectsTabContent(
                     .fillMaxWidth()
                     .testTag("inspector_clear_eraser_button")
             ) {
-                Icon(Icons.Default.DeleteSweep, contentDescription = null, modifier = Modifier.size(16.dp))
+                Icon(Icons.Rounded.DeleteSweep, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(modifier = Modifier.width(8.dp))
                 Text("Reset & Clear Layer Mask")
             }
@@ -3167,7 +3317,7 @@ private fun EffectsTabContent(
                     .heightIn(min = 48.dp)
                     .testTag("inspector_bezier_mask_edit_button")
             ) {
-                Icon(Icons.Default.CropFree, contentDescription = null, modifier = Modifier.size(18.dp))
+                Icon(Icons.Rounded.CropFree, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(if (bezierMaskEditMode) "Done Editing Mask Handles" else "Drag Mask Handles on Canvas")
             }
@@ -3244,14 +3394,14 @@ private fun ContextualTabContent(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(selectedLayer.fontName.ifEmpty { "Inter" }, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Icon(Icons.Default.FontDownload, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Icon(Icons.Rounded.FontDownload, contentDescription = null, modifier = Modifier.size(18.dp))
                         }
                     }
                     FilledTonalIconButton(
                         onClick = onImportCustomFont,
-                        modifier = Modifier.size(44.dp).testTag("inspector_quick_import_font_btn")
+                        modifier = Modifier.size(48.dp).testTag("inspector_quick_import_font_btn")
                     ) {
-                        Icon(Icons.Default.FileUpload, contentDescription = "Import .ttf / .otf font", modifier = Modifier.size(18.dp))
+                        Icon(Icons.Rounded.FileUpload, contentDescription = "Import .ttf / .otf font", modifier = Modifier.size(18.dp))
                     }
                 }
                 Spacer(modifier = Modifier.height(8.dp))
@@ -3261,7 +3411,7 @@ private fun ContextualTabContent(
                         .fillMaxWidth()
                         .testTag("inspector_text_to_outlines_btn")
                 ) {
-                    Icon(Icons.Default.Polyline, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Icon(Icons.Rounded.Polyline, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
                     Text("Convert Text to Editable Outlines", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
                 }
@@ -3299,12 +3449,33 @@ private fun ContextualTabContent(
                 }
 
                 Spacer(modifier = Modifier.height(8.dp))
-                InspectorPropertyLabel("Font Size (${selectedLayer.textSize.roundToInt()}sp)")
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    InspectorPropertyLabel(
+                        "Font Size (${selectedLayer.textSize.roundToInt()}sp)",
+                        modifier = Modifier.weight(1f)
+                    )
+                    Box(modifier = Modifier.width(88.dp)) {
+                        InspectorNumberInput(
+                            value = selectedLayer.textSize,
+                            onValueChange = { nextSize ->
+                                if (nextSize >= 1f) {
+                                    onUpdate(selectedLayer.copy(textSize = nextSize))
+                                }
+                            },
+                            modifier = Modifier.testTag("inspector_text_size_input")
+                        )
+                    }
+                }
                 InspectorSlider(
                     value = selectedLayer.textSize,
-                    min = 10f,
-                    max = 180f,
-                    onValueChange = { onUpdate(selectedLayer.copy(textSize = it)) }
+                    min = 1f,
+                    max = maxOf(500f, selectedLayer.textSize * 1.5f),
+                    onValueChange = { onUpdate(selectedLayer.copy(textSize = it.coerceAtLeast(1f))) },
+                    modifier = Modifier.testTag("inspector_text_size_slider")
                 )
 
                 InspectorPropertyLabel("Letter Spacing (${String.format("%.2f", selectedLayer.letterSpacing)})")
@@ -3430,7 +3601,7 @@ private fun ContextualTabContent(
                                 Text(preset.name, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                                 if (!preset.isBuiltIn) {
                                     Icon(
-                                        imageVector = Icons.Default.Close,
+                                        imageVector = Icons.Rounded.Close,
                                         contentDescription = "Delete style",
                                         modifier = Modifier
                                             .size(14.dp)
@@ -3447,7 +3618,7 @@ private fun ContextualTabContent(
                             .testTag("inspector_save_text_style_button"),
                         contentPadding = PaddingValues(horizontal = 10.dp)
                     ) {
-                        Icon(Icons.Default.BookmarkAdd, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Icon(Icons.Rounded.BookmarkAdd, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(4.dp))
                         Text("Save", style = MaterialTheme.typography.labelSmall)
                     }
@@ -3639,7 +3810,7 @@ private fun ContextualTabContent(
                         .heightIn(min = 46.dp)
                         .testTag("inspector_interactive_crop_button")
                 ) {
-                    Icon(Icons.Default.Crop, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Rounded.Crop, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(if (cropEditMode) "Done Cropping on Canvas" else "Interactive Crop on Canvas")
                 }
@@ -3793,7 +3964,7 @@ private fun ContextualTabContent(
                         .heightIn(min = 46.dp)
                         .testTag("inspector_image_trace_run")
                 ) {
-                    Icon(Icons.Default.AutoFixHigh, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Rounded.AutoFixHigh, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(8.dp))
                     Text("Trace Image to Editable Vector Paths", fontWeight = FontWeight.Bold)
                 }
@@ -3853,7 +4024,7 @@ private fun ContextualTabContent(
                         .heightIn(min = 44.dp)
                         .testTag("inspector_simplify_path_button")
                 ) {
-                    Icon(Icons.Default.AutoFixHigh, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Icon(Icons.Rounded.AutoFixHigh, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(6.dp))
                     Text("Simplify Vector Path")
                 }
@@ -3919,7 +4090,7 @@ private fun ContextualTabContent(
                                 .heightIn(min = 44.dp)
                                 .testTag("inspector_expand_boolean_to_path_button")
                         ) {
-                            Icon(Icons.Default.Timeline, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Icon(Icons.Rounded.Timeline, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(8.dp))
                             Text("Expand Live Boolean to Editable Bezier Path", fontWeight = FontWeight.SemiBold)
                         }
@@ -3940,7 +4111,7 @@ private fun ContextualTabContent(
                         .fillMaxWidth()
                         .testTag("inspector_ungroup_button")
                 ) {
-                    Icon(Icons.Default.Workspaces, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Rounded.Workspaces, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(8.dp))
                     Text("Ungroup Layers")
                 }
@@ -3974,7 +4145,7 @@ private fun ContextualTabContent(
                     .heightIn(min = 48.dp)
                     .testTag("inspector_convert_to_path_button")
             ) {
-                Icon(Icons.Default.Gesture, contentDescription = null, modifier = Modifier.size(18.dp))
+                Icon(Icons.Rounded.Gesture, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(8.dp))
                 Text("Convert Shape to Editable Path")
             }
@@ -4015,7 +4186,7 @@ private fun ContextualTabContent(
                     .heightIn(min = 48.dp)
                     .testTag("inspector_offset_path_apply")
             ) {
-                Icon(Icons.Default.ControlCamera, contentDescription = null, modifier = Modifier.size(18.dp))
+                Icon(Icons.Rounded.ControlCamera, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(8.dp))
                 Text("Apply Offset Path", fontWeight = FontWeight.Bold)
             }
@@ -4109,7 +4280,7 @@ private fun ContextualTabContent(
                         .heightIn(min = 44.dp)
                         .testTag("inspector_puppet_warp_toggle")
                 ) {
-                    Icon(Icons.Default.PushPin, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Icon(Icons.Rounded.PushPin, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         if (puppetWarpEditMode) "Done Pin Rig (${selectedLayer.puppetPins.size})" else "On-Canvas Pin Rig",
@@ -4174,9 +4345,21 @@ private fun ContextualTabContent(
                 InspectorSlider(
                     value = intertwineTapRadius,
                     min = 16f,
-                    max = 140f,
+                    max = 180f,
                     onValueChange = { onIntent(EditorIntent.SetIntertwineZoneRadius(it)) }
                 )
+            }
+            Spacer(modifier = Modifier.height(6.dp))
+            FilledTonalButton(
+                onClick = { onIntent(EditorIntent.AutoIntertwineSelectedLayers(intertwineTapRadius)) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .testTag("inspector_intertwine_auto")
+            ) {
+                Icon(Icons.Rounded.AllInclusive, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("Auto-Weave Crossing")
             }
             InspectorPropertyLabel("Crossing Contact Shadow (${(selectedLayer.intertwineContactShadow * 100).roundToInt()}%)")
             InspectorSlider(
@@ -4190,6 +4373,7 @@ private fun ContextualTabContent(
                     onClick = { onIntent(EditorIntent.ClearIntertwineZones(selectedLayer.id)) },
                     modifier = Modifier
                         .fillMaxWidth()
+                        .heightIn(min = 48.dp)
                         .testTag("inspector_intertwine_clear")
                 ) {
                     Text("Clear Weave Zones (${selectedLayer.intertwineZones.size})")
@@ -4215,7 +4399,7 @@ private fun ContextualTabContent(
                         .heightIn(min = 46.dp)
                         .testTag("inspector_expand_to_editable_path_button")
                 ) {
-                    Icon(Icons.Default.Timeline, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Rounded.Timeline, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(8.dp))
                     Text("Expand / Bake to Editable Bezier Path", fontWeight = FontWeight.Bold)
                 }
@@ -4227,6 +4411,9 @@ private fun ContextualTabContent(
         var styleName by remember { mutableStateOf("") }
         AlertDialog(
             onDismissRequest = { showSaveTextStyleDialog = false },
+            containerColor = com.example.ui.theme.LocalHyperColors.current.cardSurface,
+            tonalElevation = 0.dp,
+            shape = RoundedCornerShape(24.dp),
             title = { Text("Save to My Styles") },
             text = {
                 OutlinedTextField(

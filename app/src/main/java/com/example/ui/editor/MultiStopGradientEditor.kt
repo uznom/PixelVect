@@ -15,7 +15,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -167,7 +167,7 @@ fun MultiStopGradientEditor(
                 ) {
                     GradientMiniActionChip(
                         label = "Reverse",
-                        icon = Icons.Default.SwapHoriz,
+                        icon = Icons.Rounded.SwapHoriz,
                         onClick = {
                             val n = stops.size
                             val reversed = List(n) { k ->
@@ -196,7 +196,7 @@ fun MultiStopGradientEditor(
 
                     GradientMiniActionChip(
                         label = "Even",
-                        icon = Icons.Default.AlignHorizontalCenter,
+                        icon = Icons.Rounded.AlignHorizontalCenter,
                         onClick = {
                             val denom = (stops.size - 1).coerceAtLeast(1).toFloat()
                             val distributed = stops.mapIndexed { idx, s ->
@@ -211,7 +211,7 @@ fun MultiStopGradientEditor(
 
                     GradientMiniActionChip(
                         label = "Mid 50%",
-                        icon = Icons.Default.RestartAlt,
+                        icon = Icons.Rounded.RestartAlt,
                         onClick = {
                             val reset = stops.map { it.copy(midpoint = 0.5f) }
                             commitStops(reset, safeIndex, activeMidpointIndex)
@@ -366,7 +366,7 @@ fun MultiStopGradientEditor(
                     .size(48.dp)
                     .testTag("gradient_add_stop_button")
             ) {
-                Icon(Icons.Default.Add, contentDescription = "Add Gradient Stop", modifier = Modifier.size(20.dp))
+                Icon(Icons.Rounded.Add, contentDescription = "Add Gradient Stop", modifier = Modifier.size(20.dp))
             }
 
             if (stops.size > 2) {
@@ -380,7 +380,7 @@ fun MultiStopGradientEditor(
                         .testTag("gradient_remove_stop_button")
                 ) {
                     Icon(
-                        Icons.Default.RemoveCircleOutline,
+                        Icons.Rounded.RemoveCircleOutline,
                         contentDescription = "Remove Gradient Stop",
                         tint = colorScheme.error,
                         modifier = Modifier.size(20.dp)
@@ -533,7 +533,7 @@ private fun GradientMiniActionChip(
         shape = RoundedCornerShape(10.dp),
         color = colorScheme.surfaceContainerHigh,
         border = BorderStroke(1.dp, colorScheme.outlineVariant.copy(alpha = 0.7f)),
-        modifier = modifier.heightIn(min = 36.dp)
+        modifier = modifier.heightIn(min = 48.dp)
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp),
@@ -1023,7 +1023,7 @@ private fun GradientStopDetailControls(
                 TextButton(
                     onClick = { onMidpointChange(0.5f) },
                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                    modifier = Modifier.heightIn(min = 32.dp)
+                    modifier = Modifier.heightIn(min = 48.dp)
                 ) {
                     Text("50%", style = MaterialTheme.typography.labelSmall, color = colorScheme.primary)
                 }

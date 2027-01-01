@@ -372,7 +372,7 @@ object LayerScaleEngine {
         }
 
         val scaledTextSize = if (layer.type == LayerType.TEXT) {
-            (layer.textSize * uniformFactor).coerceIn(8f, 420f)
+            (layer.textSize * uniformFactor).coerceAtLeast(1f)
         } else {
             layer.textSize
         }

@@ -1,0 +1,34 @@
+PixelVect (PixelVect Studio) is an offline-first vector illustration, typography, photo-retouching, and 3D design studio built for Android phones, foldables, and tablets. Everything runs locally on your device with no accounts, no ads, no tracking, and no cloud lock-in.
+
+VECTOR ILLUSTRATION & PATH EDITING
+- 26 creative tools including Bezier Pen, Pencil, Variable Width Tool, Shape Builder, Scissors, Knife, Eyedropper, and 9 parametric primitives.
+- Non-destructive Live Pathfinder booleans (Unite, Minus Front, Intersect, Exclude), Live Intertwine overlap weaves, and repeatable Vector Pattern Brushes.
+- Expand / Bake Appearance converts live effects into pure editable Bezier paths.
+
+TYPOGRAPHY & CUSTOM FONTS
+- 17 bundled fonts plus local .TTF / .OTF font import stored directly on-device.
+- Type on a Path, text case modes, letter/line spacing, stroke, shadow, inner glow, and Convert Text to Outlines.
+
+TRUE 3D STUDIO & DEFORMATIONS
+- Full 360-degree XYZ rotation with an interactive on-canvas 3D Trackball Gizmo and 8 camera presets.
+- 3D Extrude & Bevel, volumetric SDF Balloon Inflate, 360-degree Lathe Revolve, and 6 PBR materials with live lighting controls.
+- 14 Envelope Warp presets, 4-Corner Perspective Pin, Puppet Warp pin rigs, and freeform multi-point diffusion gradients.
+
+PHOTO EDITING, VECTORIZER & RETOUCHING
+- Zero-permission Android Photo Picker integration.
+- Non-destructive cropping, exposure/contrast/levels/curves adjustments, background removal, brush and poly/Bezier masks, and 10 creative filters.
+- Pixel retouching tools (Clone Stamp, Liquify, Dodge, Burn, Smudge, Eraser, Magic Wand, Lasso) plus multi-color Image Trace to editable SVG vectors.
+
+CUSTOM BRUSH STUDIO & SEAMLESS PATTERN MAKER
+- Build reusable custom brushes with PNG stamp tips, jitter, scatter, taper, and hardware stylus pressure dynamics; export/import .pvbrush.json packs.
+- Create seamless Grid, Brick, Half-Drop, and Hex patterns from canvas selections or motifs; export tile PNG/SVG or .pvpat.json packs.
+
+LAYERS, MULTI-ARTBOARDS & RUST PERFORMANCE
+- Drag-to-reorder layers, groups, color tags, search/filters, adjustment layers, clipping masks, and multi-artboard pages.
+- Square, dot, isometric, and 1-point/2-point perspective grids with magnetic snapping, rulers, guides, and wireframe mode.
+- Powered by a native Rust core (pixelvect_core) with Rayon multi-threading and ARM64 NEON SIMD acceleration.
+- Atomic crash-recovery autosave protects work in progress locally in Room SQLite.
+
+MULTI-FORMAT EXPORT
+- Export PNG, JPG, WEBP, animated GIF, hybrid SVG, layered PSD, print-ready multi-page PDF (crop marks, bleed box, CMYK soft-proof and TAC preflight), and self-contained .pvect v3 project archives.
+- Hardware keyboard shortcuts (Ctrl+K Command Palette) and Material 3 adaptive phone, foldable, and tablet layouts.

@@ -71,9 +71,9 @@ class OneEuroFilter2D(
         dxPrev = edx
         dyPrev = edy
 
-        // Scale minCutoff inversely with user smoothing strength so higher smoothing = smoother slow strokes
-        val effMinCutoff = (minCutoff * (1.8f - 1.4f * s)).coerceAtLeast(0.25f)
-        val effBeta = beta * (1.3f - 0.7f * s)
+        // Scale minCutoff inversely with user smoothing strength so higher smoothing = ultra-smooth slow strokes
+        val effMinCutoff = (minCutoff * (1.8f - 1.62f * s)).coerceAtLeast(0.18f)
+        val effBeta = beta * (1.3f - 0.85f * s)
 
         val cutoffX = effMinCutoff + effBeta * abs(edx)
         val cutoffY = effMinCutoff + effBeta * abs(edy)

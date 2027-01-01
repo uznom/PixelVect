@@ -14,17 +14,18 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.MenuOpen
-import androidx.compose.material.icons.automirrored.filled.Redo
-import androidx.compose.material.icons.automirrored.filled.Undo
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.MenuOpen
+import androidx.compose.material.icons.automirrored.rounded.Redo
+import androidx.compose.material.icons.automirrored.rounded.Undo
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -47,6 +48,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.zIndex
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -415,31 +419,16 @@ fun EditorScreen(
         }
     }
 
-    // Adaptive panel visibility & dialog states
-    var showLayersPanel by remember(layoutClass) { mutableStateOf(layoutClass == StudioLayoutClass.EXPANDED) }
-    var showInspectorPanel by remember(layoutClass) { mutableStateOf(isWideLayout) }
-    var showShapePickerMenu by remember { mutableStateOf(false) }
-    var showInsertMediaDialog by remember { mutableStateOf(false) }
-    var showVectorGenerators by remember { mutableStateOf(false) }
-    var showCommandPalette by remember { mutableStateOf(false) }
-    var showKeyboardShortcutsDialog by remember { mutableStateOf(false) }
-    var showInEditorVectorizer by remember { mutableStateOf(false) }
-    var showSettingsDialog by remember { mutableStateOf(false) }
-    var showExportSplitMenu by remember { mutableStateOf(false) }
-    var showClipboardMenu by remember { mutableStateOf(false) }
-    var showZoomMenu by remember { mutableStateOf(false) }
-    var showViewOptionsMenu by remember { mutableStateOf(false) }
-    var showCompactOverflowMenu by remember { mutableStateOf(false) }
-    var showCompactQuickBar by remember { mutableStateOf(false) }
-    var showHistorySheet by remember { mutableStateOf(false) }
-    var showRepeatDialog by remember { mutableStateOf(false) }
-    var showCustomBrushStudio by remember { mutableStateOf(false) }
-    var showPatternMaker by remember { mutableStateOf(false) }
-    var showMotionTimeline by remember { mutableStateOf(false) }
+    // Unified navigation state machine (replaces 20+ overlapping sheet/overlay/modal booleans)
+    var shell by remember { mutableStateOf(EditorShellState()) }
+    var showWideLayersPanel by remember(layoutClass) { mutableStateOf(layoutClass == StudioLayoutClass.EXPANDED) }
+    var showWideInspectorPanel by remember(layoutClass) { mutableStateOf(isWideLayout) }
     var motionPlayheadMs by remember { mutableIntStateOf(0) }
     var motionIsPlaying by remember { mutableStateOf(false) }
-    var showBrandKitDialog by remember { mutableStateOf(false) }
-    var editingTextLayer by remember { mutableStateOf<DesignLayer?>(null) }
+
+    val showMotionTimeline = shell.canvasFocusMode == CanvasFocusMode.MotionTimeline
+    val activeSnapseedTrayKey = shell.canvasFocusMode.snapseedTrayKey()
+    val showSwipeTuneOverlay = shell.canvasFocusMode == CanvasFocusMode.SwipeTune
 
     val selectedLayer = remember(state.layers, state.selectedIds) {
         state.layers.find { it.id == state.selectedIds.firstOrNull() }
@@ -453,27 +442,169 @@ fun EditorScreen(
         )
     }
 
-    val handleToolSelection: (ToolType) -> Unit = { tool ->
+    val handleDimmedClick: (ToolCompatibilityResult.Dimmed) -> Unit = { dimmed ->
         haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
-        if (tool == ToolType.RECTANGLE) {
-            showShapePickerMenu = true
+        shell = shell.showHint(
+            message = dimmed.reason,
+            quickAction = dimmed.quickAction,
+            targetLayerId = dimmed.quickActionTargetId
+        )
+    }
+
+    val handleQuickAction: (CompatibilityQuickAction, String?) -> Unit = { action, targetId ->
+        shell = shell.dismissHint()
+        when (action) {
+            CompatibilityQuickAction.ADD_PHOTO -> {
+                shell = shell.copy(activeSheet = EditorSheetSlot.None)
+                imagePickerLauncher.launch(
+                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                )
+            }
+            CompatibilityQuickAction.SELECT_EXISTING_PHOTO -> {
+                if (targetId != null) {
+                    viewModel.handleIntent(EditorIntent.SelectLayer(targetId))
+                }
+            }
+            CompatibilityQuickAction.ADD_ADJUSTMENT -> {
+                viewModel.handleIntent(EditorIntent.AddLayer(LayerType.ADJUSTMENT))
+            }
+            CompatibilityQuickAction.EXPAND_TEXT_TO_OUTLINES -> {
+                if (targetId != null) {
+                    viewModel.handleIntent(EditorIntent.ConvertTextToOutlines(targetId))
+                }
+            }
+            CompatibilityQuickAction.SELECT_VECTOR_LAYER -> {
+                if (targetId != null) {
+                    viewModel.handleIntent(EditorIntent.SelectLayer(targetId))
+                }
+            }
+        }
+    }
+
+    val handleToolSelection: (ToolType) -> Unit = { tool ->
+        val compat = ToolCompatibilityMatrix.evaluateTool(tool, selectedLayer, state.layers)
+        if (compat is ToolCompatibilityResult.Dimmed) {
+            handleDimmedClick(compat)
         } else {
+            haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+            viewModel.handleIntent(EditorIntent.SetActiveQuickTray(null))
+            shell = if (tool == ToolType.RECTANGLE) {
+                shell.copy(activeSheet = EditorSheetSlot.None, canvasFocusMode = CanvasFocusMode.None, hintEvent = null)
+                    .openModal(EditorModalSlot.ShapePicker)
+            } else {
+                shell.copy(activeSheet = EditorSheetSlot.None, canvasFocusMode = CanvasFocusMode.None, hintEvent = null)
+            }
             viewModel.handleIntent(EditorIntent.SetTool(tool))
         }
     }
 
-    val hasModalDialogOpen = editingTextLayer != null ||
-        showCommandPalette ||
-        showKeyboardShortcutsDialog ||
-        showVectorGenerators ||
+    val handleOpenPhotoFx: (String) -> Unit = { key ->
+        if (key == "__OPEN_TAB__") {
+            shell = shell.openSheet(EditorSheetSlot.PhotoSheet)
+        } else {
+            val compat = ToolCompatibilityMatrix.evaluatePhotoFx(key, selectedLayer, state.layers)
+            if (compat is ToolCompatibilityResult.Dimmed) {
+                handleDimmedClick(compat)
+            } else {
+                haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                viewModel.handleIntent(EditorIntent.SetActiveQuickTray(null))
+                val nextMode = when (key) {
+                    "SWIPE_TUNE" -> CanvasFocusMode.SwipeTune
+                    else -> CanvasFocusMode.fromSnapseedTrayKey(key)
+                }
+                shell = shell.enterFocusMode(nextMode)
+            }
+        }
+    }
+
+    val clearActiveViewModelFocusMode: () -> Unit = {
+        when {
+            state.gizmo3DActive -> viewModel.handleIntent(EditorIntent.SetGizmo3DActive(false))
+            state.intertwineInputMode != IntertwineInputMode.OFF ->
+                viewModel.handleIntent(EditorIntent.SetIntertwineInputMode(IntertwineInputMode.OFF))
+            state.puppetWarpEditMode -> viewModel.handleIntent(EditorIntent.SetPuppetWarpEditMode(false))
+            state.freeformGradientEditMode -> viewModel.handleIntent(EditorIntent.SetFreeformGradientEditMode(false))
+            state.bgCutoutBrushMode != CutoutBrushMode.NONE ->
+                viewModel.handleIntent(EditorIntent.SetBgCutoutBrushMode(CutoutBrushMode.NONE))
+            state.gradientHandleEditMode -> viewModel.handleIntent(EditorIntent.SetGradientHandleEditMode(false))
+            state.cropEditMode -> viewModel.handleIntent(EditorIntent.SetCropEditMode(false))
+            state.bezierMaskEditMode -> viewModel.handleIntent(EditorIntent.SetBezierMaskEditMode(false))
+            state.perspectiveEditMode -> viewModel.handleIntent(EditorIntent.SetPerspectiveEditMode(false))
+            state.marqueeSelectMode -> viewModel.handleIntent(EditorIntent.SetMarqueeSelectMode(false))
+            state.activeQuickTray != null -> viewModel.handleIntent(EditorIntent.SetActiveQuickTray(null))
+        }
+    }
+
+    val hasViewModelFocusMode = state.gizmo3DActive ||
+        state.intertwineInputMode != IntertwineInputMode.OFF ||
+        state.puppetWarpEditMode ||
+        state.freeformGradientEditMode ||
+        state.bgCutoutBrushMode != CutoutBrushMode.NONE ||
+        state.gradientHandleEditMode ||
+        state.cropEditMode ||
+        state.bezierMaskEditMode ||
+        state.perspectiveEditMode ||
+        state.marqueeSelectMode ||
+        state.activeQuickTray != null
+
+    val hasModalDialogOpen = shell.activeModal != EditorModalSlot.None ||
         state.showExportDialog ||
-        state.showColorPicker ||
-        showSettingsDialog ||
-        showRepeatDialog ||
-        showInsertMediaDialog ||
-        showCustomBrushStudio ||
-        showPatternMaker ||
-        showBrandKitDialog
+        state.showColorPicker
+
+    // Deterministic 5-rule Back stack: Menus -> Modals -> Focus Mode -> Sheet -> Tool -> Exit Confirm
+    val handleUnifiedBack: () -> Unit = {
+        when (val outcome = resolveShellBackOutcome(
+            shell = shell,
+            hasViewModelModal = state.showColorPicker || state.showExportDialog,
+            hasViewModelFocusMode = hasViewModelFocusMode,
+            activeTool = state.activeTool
+        )) {
+            ShellBackOutcome.CloseMenus -> shell = shell.copy(
+                workspaceMenuOpen = false,
+                exportMenuOpen = false,
+                clipboardMenuOpen = false,
+                zoomMenuOpen = false
+            )
+            ShellBackOutcome.CloseModal -> shell = shell.closeModal()
+            ShellBackOutcome.ExitViewModelModal -> {
+                if (state.showColorPicker) viewModel.handleIntent(EditorIntent.ShowColorPicker(false))
+                else if (state.showExportDialog) viewModel.handleIntent(EditorIntent.ShowExport(false))
+            }
+            is ShellBackOutcome.ExitFocusMode -> {
+                if (outcome.mode == CanvasFocusMode.MotionTimeline) motionIsPlaying = false
+                if (outcome.mode != CanvasFocusMode.None) shell = shell.exitFocusMode()
+                clearActiveViewModelFocusMode()
+            }
+            ShellBackOutcome.CloseSheet -> shell = shell.copy(activeSheet = EditorSheetSlot.None)
+            ShellBackOutcome.ResetToolToSelect -> viewModel.handleIntent(EditorIntent.SetTool(ToolType.SELECT))
+            ShellBackOutcome.ConfirmExitEditor -> onBack()
+        }
+    }
+
+    LaunchedEffect(shell.hintEvent?.id) {
+        if (shell.hintEvent != null) {
+            kotlinx.coroutines.delay(3800L)
+            shell = shell.dismissHint()
+        }
+    }
+
+    LaunchedEffect(selectedLayer?.id, selectedLayer?.type) {
+        val currentFocus = shell.canvasFocusMode
+        val needsPhoto = currentFocus == CanvasFocusMode.SwipeTune ||
+            currentFocus == CanvasFocusMode.SelectivePins ||
+            currentFocus == CanvasFocusMode.AtmosphereTray ||
+            currentFocus == CanvasFocusMode.LensBlurTray ||
+            currentFocus == CanvasFocusMode.ExpandTray ||
+            currentFocus == CanvasFocusMode.DoubleExposureTray ||
+            currentFocus == CanvasFocusMode.FramesTray
+        if (needsPhoto && selectedLayer?.type != LayerType.IMAGE && selectedLayer?.type != LayerType.ADJUSTMENT) {
+            shell = shell.exitFocusMode()
+        }
+    }
+
+    androidx.activity.compose.BackHandler(enabled = true) {
+        handleUnifiedBack()
+    }
 
     Scaffold(
         modifier = Modifier
@@ -481,11 +612,11 @@ fun EditorScreen(
             .onPreviewKeyEvent { keyEvent ->
                 if (keyEvent.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 if (keyEvent.isCtrlPressed && keyEvent.key == Key.K) {
-                    showCommandPalette = !showCommandPalette
+                    shell = if (shell.activeModal == EditorModalSlot.CommandPalette) shell.closeModal() else shell.openModal(EditorModalSlot.CommandPalette)
                     return@onPreviewKeyEvent true
                 }
                 if (keyEvent.isCtrlPressed && keyEvent.key == Key.Slash) {
-                    showKeyboardShortcutsDialog = !showKeyboardShortcutsDialog
+                    shell = if (shell.activeModal == EditorModalSlot.KeyboardShortcuts) shell.closeModal() else shell.openModal(EditorModalSlot.KeyboardShortcuts)
                     return@onPreviewKeyEvent true
                 }
                 if (hasModalDialogOpen) return@onPreviewKeyEvent false
@@ -584,754 +715,144 @@ fun EditorScreen(
                     else -> false
                 }
             },
-        containerColor = colorScheme.surfaceVariant,
+        containerColor = com.example.ui.theme.LocalHyperColors.current.background,
         topBar = {
-            TopAppBar(
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = colorScheme.surfaceContainer,
-                    titleContentColor = colorScheme.onSurface,
-                    navigationIconContentColor = colorScheme.onSurface,
-                    actionIconContentColor = colorScheme.onSurface
-                ),
-                navigationIcon = {
-                    IconButton(
-                        onClick = onBack,
-                        modifier = Modifier.testTag("editor_back_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back to Dashboard"
+            MinimalEditorTopBar(
+                projectName = state.projectName,
+                artboardWidth = state.artboardWidth,
+                artboardHeight = state.artboardHeight,
+                zoom = state.zoom,
+                zoomStep = state.zoomStep,
+                canUndo = state.canUndo,
+                canRedo = state.canRedo,
+                isWideLayout = isWideLayout,
+                showRulers = state.showRulers,
+                wireframeMode = state.wireframeMode,
+                gridEnabled = state.gridEnabled,
+                snapEnabled = state.snapEnabled,
+                smartGuidesEnabled = state.smartGuidesEnabled,
+                perspectiveGridMode = state.perspectiveGridMode,
+                beforeAfterSplitEnabled = state.beforeAfterSplitEnabled,
+                showArtboardStrip = state.showArtboardStrip,
+                artboardCount = state.artboards.size,
+                activeArtboardIndex = state.activeArtboardIndex,
+                hasGuides = state.horizontalGuides.isNotEmpty() || state.verticalGuides.isNotEmpty(),
+                exportMenuOpen = shell.exportMenuOpen,
+                workspaceMenuOpen = shell.workspaceMenuOpen,
+                isLayersOpen = shell.activeSheet == EditorSheetSlot.LayersSheet,
+                layersCount = state.layers.size,
+                selectedCount = state.selectedIds.size,
+                onToggleLayers = {
+                    haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                    shell = shell.toggleTab(EditorBottomTab.LAYERS)
+                },
+                onBack = handleUnifiedBack,
+                onUndo = {
+                    haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                    viewModel.handleIntent(EditorIntent.Undo)
+                },
+                onOpenHistory = {
+                    haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                    shell = shell.openModal(EditorModalSlot.HistoryTimeline)
+                },
+                onRedo = {
+                    haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                    viewModel.handleIntent(EditorIntent.Redo)
+                },
+                onOpenExportStudio = { viewModel.handleIntent(EditorIntent.ShowExport(true)) },
+                onToggleExportMenu = { open -> shell = shell.copy(exportMenuOpen = open) },
+                onQuickExportPng = {
+                    scope.launch {
+                        val ok = quickExportArtwork(
+                            context = context,
+                            layers = state.layers,
+                            artboardWidth = state.artboardWidth,
+                            artboardHeight = state.artboardHeight,
+                            artboardColor = state.artboardColor,
+                            artboardBgType = state.artboardBgType,
+                            artboardColorEnd = state.artboardColorEnd,
+                            artboardGradientAngle = state.artboardGradientAngle,
+                            artboardImageUri = state.artboardImageUri,
+                            projectName = state.projectName,
+                            format = "PNG",
+                            scale = 2f,
+                            transparentBg = state.artboardBgType == ArtboardBackgroundType.TRANSPARENT
                         )
+                        Toast.makeText(
+                            context,
+                            if (ok) "Saved 2x PNG to Pictures/PixelVect" else "Quick PNG export failed",
+                            Toast.LENGTH_SHORT
+                        ).show()
                     }
                 },
-                title = {
-                    Column(
-                        modifier = Modifier
-                            .clickable {
-                                haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
-                                viewModel.handleIntent(EditorIntent.ClearSelection)
-                                showInspectorPanel = true
-                            }
-                            .testTag("editor_artboard_title")
-                    ) {
-                        Text(
-                            text = state.projectName,
-                            style = MaterialTheme.typography.titleSmall,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                onQuickExportSvg = {
+                    scope.launch {
+                        val ok = quickExportArtwork(
+                            context = context,
+                            layers = state.layers,
+                            artboardWidth = state.artboardWidth,
+                            artboardHeight = state.artboardHeight,
+                            artboardColor = state.artboardColor,
+                            artboardBgType = state.artboardBgType,
+                            artboardColorEnd = state.artboardColorEnd,
+                            artboardGradientAngle = state.artboardGradientAngle,
+                            artboardImageUri = state.artboardImageUri,
+                            projectName = state.projectName,
+                            format = "SVG",
+                            scale = 1f,
+                            transparentBg = state.artboardBgType == ArtboardBackgroundType.TRANSPARENT
                         )
-                        Text(
-                            text = if (isWideLayout) {
-                                "${state.artboardWidth.toInt()} × ${state.artboardHeight.toInt()} px"
-                            } else {
-                                "${state.artboardWidth.toInt()}×${state.artboardHeight.toInt()}"
-                            },
-                            style = MaterialTheme.typography.labelSmall,
-                            fontFamily = MonoFontFamily,
-                            color = colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                        Toast.makeText(
+                            context,
+                            if (ok) "Saved SVG to Downloads/PixelVectStudio" else "Quick SVG export failed",
+                            Toast.LENGTH_SHORT
+                        ).show()
                     }
                 },
-                actions = {
-                    IconButton(
-                        onClick = {
-                            haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
-                            val next = !showLayersPanel
-                            showLayersPanel = next
-                            if (next && layoutClass != StudioLayoutClass.EXPANDED) {
-                                showInspectorPanel = false
-                            }
-                        },
-                        modifier = Modifier.testTag("editor_layers_toggle")
-                    ) {
-                        Icon(
-                            imageVector = if (showLayersPanel) Icons.AutoMirrored.Filled.MenuOpen else Icons.Default.Layers,
-                            contentDescription = "Toggle Layers Panel",
-                            tint = if (showLayersPanel) colorScheme.primary else colorScheme.onSurface
-                        )
-                    }
-
-                    IconButton(
-                        onClick = {
-                            haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
-                            viewModel.handleIntent(EditorIntent.Undo)
-                        },
-                        enabled = state.canUndo,
-                        modifier = Modifier.testTag("editor_undo_button")
-                    ) {
-                        Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = "Undo")
-                    }
-
-                    IconButton(
-                        onClick = {
-                            haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
-                            viewModel.handleIntent(EditorIntent.Redo)
-                        },
-                        enabled = state.canRedo,
-                        modifier = Modifier.testTag("editor_redo_button")
-                    ) {
-                        Icon(Icons.AutoMirrored.Filled.Redo, contentDescription = "Redo")
-                    }
-
-                    if (isWideLayout) {
-                        // Dedicated Clipboard Menu (Copy / Cut / Paste / Duplicate)
-                        Box {
-                            IconButton(
-                                onClick = { showClipboardMenu = true },
-                                modifier = Modifier.testTag("editor_clipboard_button")
-                            ) {
-                                BadgedBox(
-                                    badge = {
-                                        if (state.clipboardCount > 0) {
-                                            Badge { Text("${state.clipboardCount}") }
-                                        }
-                                    }
-                                ) {
-                                    Icon(Icons.Default.ContentPaste, contentDescription = "Clipboard Actions")
+                onQuickBackupPvect = {
+                    viewModel.buildPvectBackupJsonForProject(state.projectId) { json, suggested ->
+                        if (json != null) {
+                            scope.launch(Dispatchers.IO) {
+                                val safeName = if (suggested.endsWith(".pvect")) suggested else "$suggested.pvect"
+                                val saved = saveFileToDownloads(context, json.toByteArray(Charsets.UTF_8), "application/json", safeName)
+                                withContext(Dispatchers.Main) {
+                                    Toast.makeText(
+                                        context,
+                                        if (saved != null) "Saved $safeName to Downloads/PixelVectStudio" else "Backup export failed",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
                                 }
-                            }
-                            DropdownMenu(
-                                expanded = showClipboardMenu,
-                                onDismissRequest = { showClipboardMenu = false }
-                            ) {
-                                DropdownMenuItem(
-                                    text = { Text("Copy Selection") },
-                                    leadingIcon = { Icon(Icons.Default.ContentCopy, contentDescription = null) },
-                                    enabled = state.selectedIds.isNotEmpty(),
-                                    onClick = {
-                                        showClipboardMenu = false
-                                        viewModel.handleIntent(EditorIntent.CopySelected)
-                                        Toast.makeText(context, "Copied to clipboard", Toast.LENGTH_SHORT).show()
-                                    }
-                                )
-                                DropdownMenuItem(
-                                    text = { Text("Cut Selection") },
-                                    leadingIcon = { Icon(Icons.Default.ContentCut, contentDescription = null) },
-                                    enabled = state.selectedIds.isNotEmpty(),
-                                    onClick = {
-                                        showClipboardMenu = false
-                                        viewModel.handleIntent(EditorIntent.CutSelected)
-                                        Toast.makeText(context, "Cut to clipboard", Toast.LENGTH_SHORT).show()
-                                    }
-                                )
-                                DropdownMenuItem(
-                                    text = { Text("Paste (${state.clipboardCount})") },
-                                    leadingIcon = { Icon(Icons.Default.ContentPaste, contentDescription = null) },
-                                    enabled = state.clipboardCount > 0,
-                                    onClick = {
-                                        showClipboardMenu = false
-                                        viewModel.handleIntent(EditorIntent.PasteSelected)
-                                    }
-                                )
-                                DropdownMenuItem(
-                                    text = { Text("Duplicate Selection") },
-                                    leadingIcon = { Icon(Icons.Default.ControlPointDuplicate, contentDescription = null) },
-                                    enabled = state.selectedIds.isNotEmpty(),
-                                    onClick = {
-                                        showClipboardMenu = false
-                                        viewModel.handleIntent(EditorIntent.DuplicateSelected)
-                                    }
-                                )
-                            }
-                        }
-
-                        // Zoom Pill + Fit to Screen menu
-                        Box {
-                            Surface(
-                                onClick = { showZoomMenu = true },
-                                color = colorScheme.surfaceContainerHighest,
-                                shape = RoundedCornerShape(10.dp),
-                                modifier = Modifier.testTag("editor_zoom_pill")
-                            ) {
-                                Text(
-                                    text = "${(state.zoom * 100).roundToInt()}%",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontFamily = MonoFontFamily,
-                                    color = colorScheme.onSurface,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
-                                )
-                            }
-                            DropdownMenu(
-                                expanded = showZoomMenu,
-                                onDismissRequest = { showZoomMenu = false }
-                            ) {
-                                DropdownMenuItem(
-                                    text = { Text("Fit Artboard to Screen") },
-                                    leadingIcon = { Icon(Icons.Default.FitScreen, contentDescription = null) },
-                                    onClick = {
-                                        showZoomMenu = false
-                                        viewModel.handleIntent(EditorIntent.RequestFitArtboard)
-                                    }
-                                )
-                                DropdownMenuItem(
-                                    text = { Text("Zoom In (+${(state.zoomStep * 100).roundToInt()}%)") },
-                                    leadingIcon = { Icon(Icons.Default.ZoomIn, contentDescription = null) },
-                                    onClick = {
-                                        showZoomMenu = false
-                                        viewModel.handleIntent(EditorIntent.SetZoom(state.zoom + state.zoomStep))
-                                    }
-                                )
-                                DropdownMenuItem(
-                                    text = { Text("Zoom Out (-${(state.zoomStep * 100).roundToInt()}%)") },
-                                    leadingIcon = { Icon(Icons.Default.ZoomOut, contentDescription = null) },
-                                    onClick = {
-                                        showZoomMenu = false
-                                        viewModel.handleIntent(EditorIntent.SetZoom(state.zoom - state.zoomStep))
-                                    }
-                                )
-                                DropdownMenuItem(
-                                    text = { Text("Actual Size (100%)") },
-                                    leadingIcon = { Icon(Icons.Default.CenterFocusStrong, contentDescription = null) },
-                                    onClick = {
-                                        showZoomMenu = false
-                                        viewModel.handleIntent(EditorIntent.SetZoom(1f))
-                                    }
-                                )
-                            }
-                        }
-
-                        IconButton(
-                            onClick = {
-                                haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
-                                val next = !showInspectorPanel
-                                showInspectorPanel = next
-                                if (next && layoutClass != StudioLayoutClass.EXPANDED) {
-                                    showLayersPanel = false
-                                }
-                            },
-                            modifier = Modifier.testTag("editor_inspector_toggle_top")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Tune,
-                                contentDescription = "Toggle Inspector",
-                                tint = if (showInspectorPanel) colorScheme.primary else colorScheme.onSurface
-                            )
-                        }
-
-                        // Unified Studio & View Menu (keeps TopAppBar clean without losing any feature)
-                        Box {
-                            IconButton(
-                                onClick = {
-                                    haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
-                                    showViewOptionsMenu = true
-                                },
-                                modifier = Modifier.testTag("editor_view_options_button")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.MoreVert,
-                                    contentDescription = "Studio & View Menu",
-                                    tint = if (state.wireframeMode || state.showRulers || state.showArtboardStrip) colorScheme.primary else colorScheme.onSurface
-                                )
-                            }
-                            DropdownMenu(
-                                expanded = showViewOptionsMenu,
-                                onDismissRequest = { showViewOptionsMenu = false }
-                            ) {
-                                DropdownMenuItem(
-                                    text = { Text("Command Palette (Ctrl+K)") },
-                                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-                                    onClick = {
-                                        showViewOptionsMenu = false
-                                        showCommandPalette = true
-                                    },
-                                    modifier = Modifier.testTag("editor_command_palette_button")
-                                )
-                                DropdownMenuItem(
-                                    text = { Text("Custom Brush Studio") },
-                                    leadingIcon = { Icon(Icons.Default.Brush, contentDescription = null) },
-                                    onClick = {
-                                        showViewOptionsMenu = false
-                                        showCustomBrushStudio = true
-                                    },
-                                    modifier = Modifier.testTag("editor_custom_brush_studio_menu")
-                                )
-                                DropdownMenuItem(
-                                    text = { Text("Seamless Pattern Maker") },
-                                    leadingIcon = { Icon(Icons.Default.AutoAwesomeMosaic, contentDescription = null) },
-                                    onClick = {
-                                        showViewOptionsMenu = false
-                                        showPatternMaker = true
-                                    },
-                                    modifier = Modifier.testTag("editor_pattern_maker_menu")
-                                )
-                                DropdownMenuItem(
-                                    text = { Text("Visual History Timeline") },
-                                    leadingIcon = { Icon(Icons.Default.History, contentDescription = null) },
-                                    onClick = {
-                                        showViewOptionsMenu = false
-                                        showHistorySheet = true
-                                    },
-                                    modifier = Modifier.testTag("editor_history_button")
-                                )
-                                DropdownMenuItem(
-                                    text = { Text(if (showMotionTimeline) "✓ Keyframe Motion Timeline" else "Keyframe Motion Timeline") },
-                                    leadingIcon = { Icon(Icons.Default.Movie, contentDescription = null) },
-                                    onClick = {
-                                        showViewOptionsMenu = false
-                                        showMotionTimeline = !showMotionTimeline
-                                        if (!showMotionTimeline) motionIsPlaying = false
-                                    },
-                                    modifier = Modifier.testTag("editor_motion_timeline_menu")
-                                )
-                                DropdownMenuItem(
-                                    text = { Text("Offline Brand Kits") },
-                                    leadingIcon = { Icon(Icons.Default.Palette, contentDescription = null) },
-                                    onClick = {
-                                        showViewOptionsMenu = false
-                                        showBrandKitDialog = true
-                                    },
-                                    modifier = Modifier.testTag("editor_brand_kits_menu")
-                                )
-                                DropdownMenuItem(
-                                    text = { Text("Artboards / Pages (P${state.activeArtboardIndex + 1}/${state.artboards.size})") },
-                                    leadingIcon = { Icon(Icons.Default.ViewCarousel, contentDescription = null) },
-                                    onClick = {
-                                        showViewOptionsMenu = false
-                                        viewModel.handleIntent(EditorIntent.ToggleArtboardStrip)
-                                    },
-                                    modifier = Modifier.testTag("editor_artboards_pill")
-                                )
-                                HorizontalDivider()
-                                DropdownMenuItem(
-                                    text = { Text(if (state.showRulers) "✓ Rulers & Guides" else "Rulers & Guides") },
-                                    leadingIcon = { Icon(Icons.Default.Straighten, contentDescription = null) },
-                                    onClick = {
-                                        showViewOptionsMenu = false
-                                        viewModel.handleIntent(EditorIntent.ToggleRulers)
-                                    },
-                                    modifier = Modifier.testTag("view_toggle_rulers")
-                                )
-                                DropdownMenuItem(
-                                    text = { Text(if (state.wireframeMode) "✓ Wireframe Outline" else "Wireframe Outline") },
-                                    leadingIcon = { Icon(Icons.Default.BorderClear, contentDescription = null) },
-                                    onClick = {
-                                        showViewOptionsMenu = false
-                                        viewModel.handleIntent(EditorIntent.ToggleWireframeMode)
-                                    },
-                                    modifier = Modifier.testTag("view_toggle_wireframe")
-                                )
-                                DropdownMenuItem(
-                                    text = { Text(if (state.gridEnabled) "✓ Alignment Grid" else "Alignment Grid") },
-                                    leadingIcon = { Icon(Icons.Default.Grid4x4, contentDescription = null) },
-                                    onClick = {
-                                        showViewOptionsMenu = false
-                                        viewModel.handleIntent(EditorIntent.ToggleGrid)
-                                    }
-                                )
-                                DropdownMenuItem(
-                                    text = { Text(if (state.snapEnabled) "✓ Smart Snap" else "Smart Snap") },
-                                    leadingIcon = { Icon(Icons.Default.CenterFocusWeak, contentDescription = null) },
-                                    onClick = {
-                                        showViewOptionsMenu = false
-                                        viewModel.handleIntent(EditorIntent.ToggleSnap)
-                                    }
-                                )
-                                DropdownMenuItem(
-                                    text = { Text(if (state.smartGuidesEnabled) "✓ Smart Guides & Spacing" else "Smart Guides & Spacing") },
-                                    leadingIcon = { Icon(Icons.Default.Straighten, contentDescription = null) },
-                                    onClick = {
-                                        showViewOptionsMenu = false
-                                        viewModel.handleIntent(EditorIntent.ToggleSmartGuides)
-                                    },
-                                    modifier = Modifier.testTag("smart_guides_toggle")
-                                )
-                                DropdownMenuItem(
-                                    text = { Text("Perspective Grid: ${state.perspectiveGridMode.label}") },
-                                    leadingIcon = { Icon(Icons.Default.GridOn, contentDescription = null) },
-                                    onClick = {
-                                        showViewOptionsMenu = false
-                                        val all = PerspectiveGridMode.values()
-                                        val next = all[(state.perspectiveGridMode.ordinal + 1) % all.size]
-                                        viewModel.handleIntent(EditorIntent.SetPerspectiveGridMode(next))
-                                    },
-                                    modifier = Modifier.testTag("view_cycle_perspective_grid")
-                                )
-                                DropdownMenuItem(
-                                    text = { Text(if (state.beforeAfterSplitEnabled) "✓ Before / After Split Wipe" else "Before / After Split Wipe") },
-                                    leadingIcon = { Icon(Icons.Default.Compare, contentDescription = null) },
-                                    onClick = {
-                                        showViewOptionsMenu = false
-                                        viewModel.handleIntent(EditorIntent.ToggleBeforeAfterSplit)
-                                    },
-                                    modifier = Modifier.testTag("view_toggle_before_after")
-                                )
-                                HorizontalDivider()
-                                DropdownMenuItem(
-                                    text = { Text("Add Center H-Guide") },
-                                    leadingIcon = { Icon(Icons.Default.HorizontalRule, contentDescription = null) },
-                                    onClick = {
-                                        showViewOptionsMenu = false
-                                        if (!state.showRulers) viewModel.handleIntent(EditorIntent.ToggleRulers)
-                                        viewModel.handleIntent(EditorIntent.AddGuide(true, state.artboardHeight / 2f))
-                                    }
-                                )
-                                DropdownMenuItem(
-                                    text = { Text("Add Center V-Guide") },
-                                    leadingIcon = { Icon(Icons.Default.MoreVert, contentDescription = null) },
-                                    onClick = {
-                                        showViewOptionsMenu = false
-                                        if (!state.showRulers) viewModel.handleIntent(EditorIntent.ToggleRulers)
-                                        viewModel.handleIntent(EditorIntent.AddGuide(false, state.artboardWidth / 2f))
-                                    }
-                                )
-                                if (state.horizontalGuides.isNotEmpty() || state.verticalGuides.isNotEmpty()) {
-                                    DropdownMenuItem(
-                                        text = { Text("Clear All Guides", color = colorScheme.error) },
-                                        leadingIcon = { Icon(Icons.Default.ClearAll, contentDescription = null, tint = colorScheme.error) },
-                                        onClick = {
-                                            showViewOptionsMenu = false
-                                            viewModel.handleIntent(EditorIntent.ClearGuides)
-                                        }
-                                    )
-                                }
-                                HorizontalDivider()
-                                DropdownMenuItem(
-                                    text = { Text("Studio Settings") },
-                                    leadingIcon = { Icon(Icons.Default.Settings, contentDescription = null) },
-                                    onClick = {
-                                        showViewOptionsMenu = false
-                                        showSettingsDialog = true
-                                    },
-                                    modifier = Modifier.testTag("editor_settings_button")
-                                )
-                            }
-                        }
-                    } else {
-                        // Compact Phone Overflow Menu (keeps Layers, Undo/Redo, Export, & More cleanly uncrowded)
-                        Box {
-                            IconButton(
-                                onClick = { showCompactOverflowMenu = true },
-                                modifier = Modifier.testTag("editor_more_menu_button")
-                            ) {
-                                Icon(Icons.Default.MoreVert, contentDescription = "Canvas & Studio Menu")
-                            }
-                            DropdownMenu(
-                                expanded = showCompactOverflowMenu,
-                                onDismissRequest = { showCompactOverflowMenu = false }
-                            ) {
-                                DropdownMenuItem(
-                                    text = { Text("Visual History Timeline") },
-                                    leadingIcon = { Icon(Icons.Default.History, contentDescription = null) },
-                                    onClick = {
-                                        showCompactOverflowMenu = false
-                                        showHistorySheet = true
-                                    },
-                                    modifier = Modifier.testTag("editor_history_button")
-                                )
-                                DropdownMenuItem(
-                                    text = { Text("Command Palette (Ctrl+K)") },
-                                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-                                    onClick = {
-                                        showCompactOverflowMenu = false
-                                        showCommandPalette = true
-                                    },
-                                    modifier = Modifier.testTag("compact_command_palette_item")
-                                )
-                                DropdownMenuItem(
-                                    text = { Text(if (showMotionTimeline) "✓ Keyframe Motion Timeline" else "Keyframe Motion Timeline") },
-                                    leadingIcon = { Icon(Icons.Default.Movie, contentDescription = null) },
-                                    onClick = {
-                                        showCompactOverflowMenu = false
-                                        showMotionTimeline = !showMotionTimeline
-                                        if (!showMotionTimeline) motionIsPlaying = false
-                                    },
-                                    modifier = Modifier.testTag("compact_motion_timeline_item")
-                                )
-                                DropdownMenuItem(
-                                    text = { Text("Offline Brand Kits") },
-                                    leadingIcon = { Icon(Icons.Default.Palette, contentDescription = null) },
-                                    onClick = {
-                                        showCompactOverflowMenu = false
-                                        showBrandKitDialog = true
-                                    },
-                                    modifier = Modifier.testTag("compact_brand_kits_item")
-                                )
-                                DropdownMenuItem(
-                                    text = { Text("QR Code & Vector Callouts...") },
-                                    leadingIcon = { Icon(Icons.Default.QrCode2, contentDescription = null) },
-                                    onClick = {
-                                        showCompactOverflowMenu = false
-                                        showVectorGenerators = true
-                                    }
-                                )
-                                DropdownMenuItem(
-                                    text = { Text("Perspective Grid: ${state.perspectiveGridMode.label}") },
-                                    leadingIcon = { Icon(Icons.Default.GridOn, contentDescription = null) },
-                                    onClick = {
-                                        showCompactOverflowMenu = false
-                                        val all = PerspectiveGridMode.values()
-                                        val next = all[(state.perspectiveGridMode.ordinal + 1) % all.size]
-                                        viewModel.handleIntent(EditorIntent.SetPerspectiveGridMode(next))
-                                    }
-                                )
-                                DropdownMenuItem(
-                                    text = { Text(if (state.beforeAfterSplitEnabled) "✓ Before / After Wipe" else "Before / After Wipe") },
-                                    leadingIcon = { Icon(Icons.Default.Compare, contentDescription = null) },
-                                    onClick = {
-                                        showCompactOverflowMenu = false
-                                        viewModel.handleIntent(EditorIntent.ToggleBeforeAfterSplit)
-                                    }
-                                )
-                                HorizontalDivider()
-                                DropdownMenuItem(
-                                    text = { Text("Artboards / Pages (${state.artboards.size})") },
-                                    leadingIcon = { Icon(Icons.Default.ViewCarousel, contentDescription = null) },
-                                    onClick = {
-                                        showCompactOverflowMenu = false
-                                        viewModel.handleIntent(EditorIntent.ToggleArtboardStrip)
-                                    }
-                                )
-                                DropdownMenuItem(
-                                    text = { Text("Fit Artboard (${(state.zoom * 100).roundToInt()}%)") },
-                                    leadingIcon = { Icon(Icons.Default.FitScreen, contentDescription = null) },
-                                    onClick = {
-                                        showCompactOverflowMenu = false
-                                        viewModel.handleIntent(EditorIntent.RequestFitArtboard)
-                                    }
-                                )
-                                DropdownMenuItem(
-                                    text = { Text(if (state.showRulers) "✓ Rulers & Guides" else "Rulers & Guides") },
-                                    leadingIcon = { Icon(Icons.Default.Straighten, contentDescription = null) },
-                                    onClick = {
-                                        showCompactOverflowMenu = false
-                                        viewModel.handleIntent(EditorIntent.ToggleRulers)
-                                    }
-                                )
-                                DropdownMenuItem(
-                                    text = { Text(if (state.wireframeMode) "✓ Wireframe Outline" else "Wireframe Outline") },
-                                    leadingIcon = { Icon(Icons.Default.BorderClear, contentDescription = null) },
-                                    onClick = {
-                                        showCompactOverflowMenu = false
-                                        viewModel.handleIntent(EditorIntent.ToggleWireframeMode)
-                                    }
-                                )
-                                DropdownMenuItem(
-                                    text = { Text(if (state.gridEnabled) "✓ Alignment Grid" else "Alignment Grid") },
-                                    leadingIcon = { Icon(Icons.Default.Grid4x4, contentDescription = null) },
-                                    onClick = {
-                                        showCompactOverflowMenu = false
-                                        viewModel.handleIntent(EditorIntent.ToggleGrid)
-                                    }
-                                )
-                                DropdownMenuItem(
-                                    text = { Text(if (state.snapEnabled) "✓ Smart Snap" else "Smart Snap") },
-                                    leadingIcon = { Icon(Icons.Default.CenterFocusWeak, contentDescription = null) },
-                                    onClick = {
-                                        showCompactOverflowMenu = false
-                                        viewModel.handleIntent(EditorIntent.ToggleSnap)
-                                    }
-                                )
-                                HorizontalDivider()
-                                DropdownMenuItem(
-                                    text = { Text("Copy Selection") },
-                                    leadingIcon = { Icon(Icons.Default.ContentCopy, contentDescription = null) },
-                                    enabled = state.selectedIds.isNotEmpty(),
-                                    onClick = {
-                                        showCompactOverflowMenu = false
-                                        viewModel.handleIntent(EditorIntent.CopySelected)
-                                    }
-                                )
-                                DropdownMenuItem(
-                                    text = { Text("Paste (${state.clipboardCount})") },
-                                    leadingIcon = { Icon(Icons.Default.ContentPaste, contentDescription = null) },
-                                    enabled = state.clipboardCount > 0,
-                                    onClick = {
-                                        showCompactOverflowMenu = false
-                                        viewModel.handleIntent(EditorIntent.PasteSelected)
-                                    }
-                                )
-                                DropdownMenuItem(
-                                    text = { Text("Repeat Object...") },
-                                    leadingIcon = { Icon(Icons.Default.AutoAwesomeMotion, contentDescription = null) },
-                                    enabled = selectedLayer != null,
-                                    onClick = {
-                                        showCompactOverflowMenu = false
-                                        showRepeatDialog = true
-                                    }
-                                )
-                                HorizontalDivider()
-                                DropdownMenuItem(
-                                    text = { Text("Studio Settings") },
-                                    leadingIcon = { Icon(Icons.Default.Settings, contentDescription = null) },
-                                    onClick = {
-                                        showCompactOverflowMenu = false
-                                        showSettingsDialog = true
-                                    }
-                                )
                             }
                         }
                     }
-
-                    // Material 3 Expressive SplitButton for Export + Quick Export Menu
-                    Box(modifier = Modifier.padding(end = if (isWideLayout) 8.dp else 4.dp)) {
-                        SplitButtonLayout(
-                            leadingButton = {
-                                SplitButtonDefaults.LeadingButton(
-                                    onClick = { viewModel.handleIntent(EditorIntent.ShowExport(true)) },
-                                    contentPadding = PaddingValues(horizontal = if (isWideLayout) 16.dp else 10.dp),
-                                    modifier = Modifier.testTag("editor_export_button")
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.IosShare,
-                                        contentDescription = "Export Artwork",
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                    if (isWideLayout) {
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Text("Export", fontWeight = FontWeight.Bold)
-                                    }
-                                }
-                            },
-                            trailingButton = {
-                                SplitButtonDefaults.TrailingButton(
-                                    checked = showExportSplitMenu,
-                                    onCheckedChange = { showExportSplitMenu = it },
-                                    contentPadding = PaddingValues(horizontal = if (isWideLayout) 12.dp else 4.dp),
-                                    modifier = Modifier.testTag("editor_export_split_menu_button")
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.KeyboardArrowDown,
-                                        contentDescription = "Quick Export Options",
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
-                            }
-                        )
-
-                        DropdownMenu(
-                            expanded = showExportSplitMenu,
-                            onDismissRequest = { showExportSplitMenu = false }
-                        ) {
-                            DropdownMenuItem(
-                                text = { Text("Export Studio...") },
-                                leadingIcon = { Icon(Icons.Default.IosShare, contentDescription = null) },
-                                onClick = {
-                                    showExportSplitMenu = false
-                                    viewModel.handleIntent(EditorIntent.ShowExport(true))
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Quick Export PNG (2x)") },
-                                leadingIcon = { Icon(Icons.Default.Image, contentDescription = null) },
-                                onClick = {
-                                    showExportSplitMenu = false
-                                    scope.launch {
-                                        val ok = quickExportArtwork(
-                                            context = context,
-                                            layers = state.layers,
-                                            artboardWidth = state.artboardWidth,
-                                            artboardHeight = state.artboardHeight,
-                                            artboardColor = state.artboardColor,
-                                            artboardBgType = state.artboardBgType,
-                                            artboardColorEnd = state.artboardColorEnd,
-                                            artboardGradientAngle = state.artboardGradientAngle,
-                                            artboardImageUri = state.artboardImageUri,
-                                            projectName = state.projectName,
-                                            format = "PNG",
-                                            scale = 2f,
-                                            transparentBg = state.artboardBgType == ArtboardBackgroundType.TRANSPARENT
-                                        )
-                                        Toast.makeText(
-                                            context,
-                                            if (ok) "Saved 2x PNG to Pictures/PixelVect" else "Quick PNG export failed",
-                                            Toast.LENGTH_SHORT
-                                        ).show()
-                                    }
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Quick Export JPG (90%)") },
-                                leadingIcon = { Icon(Icons.Default.Photo, contentDescription = null) },
-                                onClick = {
-                                    showExportSplitMenu = false
-                                    scope.launch {
-                                        val ok = quickExportArtwork(
-                                            context = context,
-                                            layers = state.layers,
-                                            artboardWidth = state.artboardWidth,
-                                            artboardHeight = state.artboardHeight,
-                                            artboardColor = state.artboardColor,
-                                            artboardBgType = state.artboardBgType,
-                                            artboardColorEnd = state.artboardColorEnd,
-                                            artboardGradientAngle = state.artboardGradientAngle,
-                                            artboardImageUri = state.artboardImageUri,
-                                            projectName = state.projectName,
-                                            format = "JPG",
-                                            scale = 2f,
-                                            transparentBg = false
-                                        )
-                                        Toast.makeText(
-                                            context,
-                                            if (ok) "Saved 2x JPG to Pictures/PixelVectStudio" else "Quick JPG export failed",
-                                            Toast.LENGTH_SHORT
-                                        ).show()
-                                    }
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Quick Export WebP (90%)") },
-                                leadingIcon = { Icon(Icons.Default.HighQuality, contentDescription = null) },
-                                onClick = {
-                                    showExportSplitMenu = false
-                                    scope.launch {
-                                        val ok = quickExportArtwork(
-                                            context = context,
-                                            layers = state.layers,
-                                            artboardWidth = state.artboardWidth,
-                                            artboardHeight = state.artboardHeight,
-                                            artboardColor = state.artboardColor,
-                                            artboardBgType = state.artboardBgType,
-                                            artboardColorEnd = state.artboardColorEnd,
-                                            artboardGradientAngle = state.artboardGradientAngle,
-                                            artboardImageUri = state.artboardImageUri,
-                                            projectName = state.projectName,
-                                            format = "WEBP",
-                                            scale = 2f,
-                                            transparentBg = state.artboardBgType == ArtboardBackgroundType.TRANSPARENT
-                                        )
-                                        Toast.makeText(
-                                            context,
-                                            if (ok) "Saved 2x WebP to Pictures/PixelVectStudio" else "Quick WebP export failed",
-                                            Toast.LENGTH_SHORT
-                                        ).show()
-                                    }
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Quick Export SVG") },
-                                leadingIcon = { Icon(Icons.Default.Code, contentDescription = null) },
-                                onClick = {
-                                    showExportSplitMenu = false
-                                    scope.launch {
-                                        val ok = quickExportArtwork(
-                                            context = context,
-                                            layers = state.layers,
-                                            artboardWidth = state.artboardWidth,
-                                            artboardHeight = state.artboardHeight,
-                                            artboardColor = state.artboardColor,
-                                            artboardBgType = state.artboardBgType,
-                                            artboardColorEnd = state.artboardColorEnd,
-                                            artboardGradientAngle = state.artboardGradientAngle,
-                                            artboardImageUri = state.artboardImageUri,
-                                            projectName = state.projectName,
-                                            format = "SVG",
-                                            scale = 1f,
-                                            transparentBg = state.artboardBgType == ArtboardBackgroundType.TRANSPARENT
-                                        )
-                                        Toast.makeText(
-                                            context,
-                                            if (ok) "Saved SVG to Downloads/PixelVectStudio" else "Quick SVG export failed",
-                                            Toast.LENGTH_SHORT
-                                        ).show()
-                                    }
-                                }
-                            )
-                        }
-                    }
-                }
+                },
+                onToggleWorkspaceMenu = { open -> shell = shell.copy(workspaceMenuOpen = open) },
+                onOpenCommandPalette = { shell = shell.openModal(EditorModalSlot.CommandPalette) },
+                onToggleArtboards = { viewModel.handleIntent(EditorIntent.ToggleArtboardStrip) },
+                onToggleRulers = { viewModel.handleIntent(EditorIntent.ToggleRulers) },
+                onToggleWireframe = { viewModel.handleIntent(EditorIntent.ToggleWireframeMode) },
+                onToggleGrid = { viewModel.handleIntent(EditorIntent.ToggleGrid) },
+                onToggleSnap = { viewModel.handleIntent(EditorIntent.ToggleSnap) },
+                onToggleSmartGuides = { viewModel.handleIntent(EditorIntent.ToggleSmartGuides) },
+                onCyclePerspectiveGrid = {
+                    val all = PerspectiveGridMode.values()
+                    val next = all[(state.perspectiveGridMode.ordinal + 1) % all.size]
+                    viewModel.handleIntent(EditorIntent.SetPerspectiveGridMode(next))
+                },
+                onToggleBeforeAfter = { viewModel.handleIntent(EditorIntent.ToggleBeforeAfterSplit) },
+                onAddCenterHGuide = {
+                    if (!state.showRulers) viewModel.handleIntent(EditorIntent.ToggleRulers)
+                    viewModel.handleIntent(EditorIntent.AddGuide(true, state.artboardHeight / 2f))
+                },
+                onAddCenterVGuide = {
+                    if (!state.showRulers) viewModel.handleIntent(EditorIntent.ToggleRulers)
+                    viewModel.handleIntent(EditorIntent.AddGuide(false, state.artboardWidth / 2f))
+                },
+                onClearGuides = { viewModel.handleIntent(EditorIntent.ClearGuides) },
+                onFitArtboard = { viewModel.handleIntent(EditorIntent.RequestFitArtboard) },
+                onSetZoom = { z -> viewModel.handleIntent(EditorIntent.SetZoom(z)) },
+                onOpenSettings = { shell = shell.openModal(EditorModalSlot.Settings) },
+                onOpenShortcuts = { shell = shell.openModal(EditorModalSlot.KeyboardShortcuts) }
             )
         }
     ) { innerPadding ->
@@ -1342,6 +863,23 @@ fun EditorScreen(
                 state.layers
             }
         }
+        val activeCustomBrush = remember(state.activeCustomBrushId, state.customBrushes) {
+            val id = state.activeCustomBrushId
+            if (id != null) state.customBrushes.find { it.id == id } else null
+        }
+        val overlayPolicy = resolveCanvasOverlayVisibility(
+            isWideLayout = isWideLayout,
+            activeSheet = shell.activeSheet,
+            canvasFocusMode = shell.canvasFocusMode,
+            hasViewModelFocusMode = hasViewModelFocusMode,
+            isWideInspectorOpen = showWideInspectorPanel,
+            activeTool = state.activeTool,
+            hasSingleNonAdjustmentSelection = selectedLayer != null &&
+                state.selectedIds.size == 1 &&
+                selectedLayer.type != LayerType.ADJUSTMENT,
+            hasCustomBrushActive = activeCustomBrush != null,
+            hasModalOpen = hasModalDialogOpen
+        )
         val canvasContent: @Composable BoxScope.() -> Unit = {
             CompositionLocalProvider(LocalDensity provides nativeDensity) {
                 PixelVectCanvas(
@@ -1416,7 +954,8 @@ fun EditorScreen(
                     selectedFreeformPinIndex = state.selectedFreeformPinIndex,
                     gizmo3DActive = state.gizmo3DActive,
                     pathHandleMode = activePathHandleMode,
-                    onDoubleTapText = { textLayer -> editingTextLayer = textLayer },
+                    hideFloatingOverlays = !overlayPolicy.showFloatingSelectionBar,
+                    onDoubleTapText = { textLayer -> shell = shell.openModal(EditorModalSlot.QuickTextEdit(textLayer)) },
                     onIntent = { viewModel.handleIntent(it) },
                     modifier = Modifier.fillMaxSize().clipToBounds()
                 )
@@ -1465,8 +1004,20 @@ fun EditorScreen(
                 state.wireframeMode -> "WIREFRAME OUTLINE MODE · Tap Exit to restore full fills"
                 else -> null
             }
+            val handledByPhoneFocusBar = !isWideLayout && !postureInfo.isFoldedSplit && (
+                (state.gizmo3DActive && selectedLayer != null) ||
+                (state.perspectiveEditMode && selectedLayer != null) ||
+                (state.puppetWarpEditMode && selectedLayer != null) ||
+                (state.freeformGradientEditMode && selectedLayer != null) ||
+                (state.intertwineInputMode != IntertwineInputMode.OFF && selectedLayer != null) ||
+                (state.cropEditMode && selectedLayer != null) ||
+                (state.bezierMaskEditMode && selectedLayer != null) ||
+                (state.gradientHandleEditMode && selectedLayer != null) ||
+                (state.bgCutoutBrushMode != CutoutBrushMode.NONE && selectedLayer?.type == LayerType.IMAGE) ||
+                state.marqueeSelectMode
+            )
             androidx.compose.animation.AnimatedVisibility(
-                visible = toolHint != null,
+                visible = toolHint != null && !handledByPhoneFocusBar,
                 enter = fadeIn() + slideInVertically { -it },
                 exit = fadeOut() + slideOutVertically { -it },
                 modifier = Modifier
@@ -1476,8 +1027,8 @@ fun EditorScreen(
                 Surface(
                     shape = MaterialTheme.shapes.large,
                     color = if (state.perspectiveEditMode || state.bezierMaskEditMode || state.gradientHandleEditMode || state.cropEditMode || state.marqueeSelectMode) colorScheme.primaryContainer else if (state.wireframeMode && state.activeTool == ToolType.SELECT) colorScheme.tertiaryContainer else colorScheme.secondaryContainer,
-                    border = BorderStroke(1.dp, colorScheme.outlineVariant),
-                    tonalElevation = 4.dp
+                    border = BorderStroke(0.5.dp, colorScheme.outlineVariant),
+                    tonalElevation = 0.dp
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp),
@@ -1563,8 +1114,9 @@ fun EditorScreen(
                 }
             }
 
-            // Floating 1-Tap Aspect Ratio Lock / Unlock HUD Pill (Shapes, Photos, Text, Paths, Groups)
-            val showAspectLockHud = selectedLayer != null &&
+            // Floating 1-Tap Aspect Ratio Lock / Unlock HUD Pill (hidden during sheets, focus modes, or when wide Inspector is open)
+            val showAspectLockHud = overlayPolicy.showAspectLockHud &&
+                selectedLayer != null &&
                 state.selectedIds.size == 1 &&
                 selectedLayer.type != LayerType.ADJUSTMENT &&
                 state.activeTool == ToolType.SELECT &&
@@ -1594,8 +1146,8 @@ fun EditorScreen(
                             1.dp,
                             if (isLocked) colorScheme.primary.copy(alpha = 0.55f) else colorScheme.outlineVariant
                         ),
-                        tonalElevation = 4.dp,
-                        shadowElevation = 3.dp,
+                        tonalElevation = 0.dp,
+                        shadowElevation = 0.dp,
                         modifier = Modifier
                             .heightIn(min = 48.dp)
                             .testTag("canvas_aspect_lock_toggle")
@@ -1606,7 +1158,7 @@ fun EditorScreen(
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Icon(
-                                imageVector = if (isLocked) Icons.Default.Link else Icons.Default.LinkOff,
+                                imageVector = if (isLocked) Icons.Rounded.Link else Icons.Rounded.LinkOff,
                                 contentDescription = if (isLocked) "Unlock Aspect Ratio" else "Lock Aspect Ratio",
                                 tint = if (isLocked) colorScheme.primary else colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(16.dp)
@@ -1621,13 +1173,9 @@ fun EditorScreen(
                 }
             }
 
-            // Floating Active Custom Brush HUD Pill
-            val activeCustomBrush = remember(state.activeCustomBrushId, state.customBrushes) {
-                val id = state.activeCustomBrushId
-                if (id != null) state.customBrushes.find { it.id == id } else null
-            }
+            // Floating Active Custom Brush HUD Pill (hidden during sheets, focus modes, or modals)
             androidx.compose.animation.AnimatedVisibility(
-                visible = activeCustomBrush != null,
+                visible = overlayPolicy.showCustomBrushHud && activeCustomBrush != null,
                 enter = fadeIn() + slideInVertically { -it },
                 exit = fadeOut() + slideOutVertically { -it },
                 modifier = Modifier
@@ -1642,9 +1190,9 @@ fun EditorScreen(
                         shape = RoundedCornerShape(20.dp),
                         color = colorScheme.primaryContainer,
                         contentColor = colorScheme.onPrimaryContainer,
-                        border = BorderStroke(1.dp, colorScheme.primary.copy(alpha = 0.55f)),
-                        tonalElevation = 5.dp,
-                        shadowElevation = 4.dp,
+                        border = BorderStroke(0.5.dp, colorScheme.primary.copy(alpha = 0.55f)),
+                        tonalElevation = 0.dp,
+                        shadowElevation = 0.dp,
                         modifier = Modifier.testTag("active_brush_hud_pill")
                     ) {
                         Row(
@@ -1653,7 +1201,7 @@ fun EditorScreen(
                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Default.Brush,
+                                imageVector = Icons.Rounded.Brush,
                                 contentDescription = null,
                                 tint = colorScheme.primary,
                                 modifier = Modifier.size(15.dp)
@@ -1667,10 +1215,10 @@ fun EditorScreen(
                                 modifier = Modifier.widthIn(max = 120.dp)
                             )
                             TextButton(
-                                onClick = { showCustomBrushStudio = true },
+                                onClick = { shell = shell.openModal(EditorModalSlot.CustomBrushStudio) },
                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
                                 modifier = Modifier
-                                    .heightIn(min = 32.dp)
+                                    .heightIn(min = 48.dp)
                                     .testTag("active_brush_hud_edit")
                             ) {
                                 Text("Edit", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
@@ -1680,11 +1228,11 @@ fun EditorScreen(
                                     viewModel.handleIntent(EditorIntent.SetActiveCustomBrush(null, switchToPencil = false))
                                 },
                                 modifier = Modifier
-                                    .size(32.dp)
+                                    .size(48.dp)
                                     .testTag("active_brush_hud_clear")
                             ) {
                                 Icon(
-                                    imageVector = Icons.Default.Close,
+                                    imageVector = Icons.Rounded.Close,
                                     contentDescription = "Disarm Custom Brush",
                                     modifier = Modifier.size(16.dp)
                                 )
@@ -1695,7 +1243,7 @@ fun EditorScreen(
             }
         }
 
-        val layersPanelComposable: @Composable (Modifier) -> Unit = { mod ->
+        val layersPanelComposable: @Composable (Modifier, Boolean) -> Unit = { mod, showHeader ->
             LayersPanel(
                 layers = state.layers,
                 selectedIds = state.selectedIds,
@@ -1748,11 +1296,12 @@ fun EditorScreen(
                 onMoreToolsExpandedChange = { expanded ->
                     viewModel.handleIntent(EditorIntent.SetLayersMoreToolsExpanded(expanded))
                 },
+                showHeader = showHeader,
                 modifier = mod
             )
         }
 
-        val inspectorPanelComposable: @Composable (Modifier) -> Unit = { mod ->
+        val inspectorPanelComposable: @Composable (Modifier, Boolean) -> Unit = { mod, showHeader ->
             InspectorPanel(
                 selectedLayer = selectedLayer,
                 recentColors = state.recentColors,
@@ -1785,7 +1334,9 @@ fun EditorScreen(
                 cropEditMode = state.cropEditMode,
                 selectedMeshNodeIndex = state.selectedMeshNodeIndex,
                 onOpenRepeatDialog = {
-                    if (selectedLayer != null) showRepeatDialog = true
+                    val compat = ToolCompatibilityMatrix.evaluateRepeat(selectedLayer)
+                    if (compat is ToolCompatibilityResult.Dimmed) handleDimmedClick(compat)
+                    else shell = shell.openModal(EditorModalSlot.RepeatDialog)
                 },
                 onPickPhotoTexture = {
                     texturePhotoPickerLauncher.launch(
@@ -1828,9 +1379,10 @@ fun EditorScreen(
                 selectedFreeformPinIndex = state.selectedFreeformPinIndex,
                 intertwineWeaveMode = state.intertwineInputMode,
                 intertwineTapRadius = state.intertwineZoneRadius,
-                onOpenBrushStudio = { showCustomBrushStudio = true },
-                onOpenPatternMaker = { showPatternMaker = true },
+                onOpenBrushStudio = { shell = shell.openModal(EditorModalSlot.CustomBrushStudio) },
+                onOpenPatternMaker = { shell = shell.openModal(EditorModalSlot.PatternMaker) },
                 gizmo3DActive = state.gizmo3DActive,
+                showHeader = showHeader,
                 onIntent = { viewModel.handleIntent(it) },
                 modifier = mod
             )
@@ -1981,10 +1533,12 @@ fun EditorScreen(
                     viewModel.handleIntent(EditorIntent.SetPerspectiveEditMode(!state.perspectiveEditMode))
                 },
                 onOpenRepeatDialog = {
-                    if (selectedLayer != null) showRepeatDialog = true
+                    val compat = ToolCompatibilityMatrix.evaluateRepeat(selectedLayer)
+                    if (compat is ToolCompatibilityResult.Dimmed) handleDimmedClick(compat)
+                    else shell = shell.openModal(EditorModalSlot.RepeatDialog)
                 },
-                onOpenBrushStudio = { showCustomBrushStudio = true },
-                onOpenPatternMaker = { showPatternMaker = true },
+                onOpenBrushStudio = { shell = shell.openModal(EditorModalSlot.CustomBrushStudio) },
+                onOpenPatternMaker = { shell = shell.openModal(EditorModalSlot.PatternMaker) },
                 isMoreExpanded = state.quickBarExpanded,
                 onToggleMoreExpanded = { expanded ->
                     viewModel.handleIntent(EditorIntent.SetQuickBarExpanded(expanded))
@@ -2023,16 +1577,16 @@ fun EditorScreen(
                         viewModel.handleIntent(EditorIntent.SetWorkspacePreset(preset))
                         when (preset) {
                             com.example.data.model.StudioWorkspacePreset.QUICK_CREATOR -> {
-                                showLayersPanel = false
-                                showInspectorPanel = false
+                                showWideLayersPanel = false
+                                showWideInspectorPanel = false
                             }
                             com.example.data.model.StudioWorkspacePreset.VECTOR_PRO -> {
-                                showLayersPanel = layoutClass == StudioLayoutClass.EXPANDED
-                                showInspectorPanel = true
+                                showWideLayersPanel = layoutClass == StudioLayoutClass.EXPANDED
+                                showWideInspectorPanel = true
                             }
                             com.example.data.model.StudioWorkspacePreset.PHOTO_RETOUCH -> {
-                                showLayersPanel = false
-                                showInspectorPanel = true
+                                showWideLayersPanel = false
+                                showWideInspectorPanel = true
                             }
                         }
                     },
@@ -2042,7 +1596,7 @@ fun EditorScreen(
                     onAlignSelected = { align ->
                         viewModel.handleIntent(EditorIntent.AlignSelected(align))
                     },
-                    onOpenShortcuts = { showKeyboardShortcutsDialog = true }
+                    onOpenShortcuts = { shell = shell.openModal(EditorModalSlot.KeyboardShortcuts) }
                 )
             }
             if (postureInfo.isFoldedSplit) {
@@ -2057,13 +1611,103 @@ fun EditorScreen(
                                 .background(colorScheme.surfaceVariant)
                         ) {
                             canvasContent()
+                            if (activeSnapseedTrayKey == "SELECTIVE" && selectedLayer != null && selectedLayer.snapseed.selectivePoints.isNotEmpty()) {
+                                SelectivePinsVisualOverlay(
+                                    points = selectedLayer.snapseed.selectivePoints,
+                                    activeIndex = shell.activeSelectivePinIndex.coerceIn(0, selectedLayer.snapseed.selectivePoints.lastIndex),
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            }
+                            if (showSwipeTuneOverlay && selectedLayer != null) {
+                                SnapseedSwipeTuneOverlay(
+                                    layer = selectedLayer,
+                                    onUpdateLayer = { updated ->
+                                        viewModel.handleIntent(EditorIntent.UpdateLayer(updated, saveUndo = false))
+                                    },
+                                    onDismiss = { shell = shell.exitFocusMode() },
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            }
+                            Column(
+                                modifier = Modifier
+                                    .align(Alignment.BottomCenter)
+                                    .fillMaxWidth()
+                                    .padding(10.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                CompatibilityHintSnackbar(
+                                    hint = shell.hintEvent,
+                                    onQuickAction = handleQuickAction,
+                                    onDismiss = { shell = shell.dismissHint() }
+                                )
+                                if (activeSnapseedTrayKey != null && selectedLayer != null && !showSwipeTuneOverlay) {
+                                    val onSnapUpdate: (DesignLayer) -> Unit = { updated ->
+                                        viewModel.handleIntent(EditorIntent.UpdateLayer(updated, saveUndo = true))
+                                    }
+                                    val onSnapDismiss = { shell = shell.exitFocusMode() }
+                                    when (activeSnapseedTrayKey) {
+                                        "SELECTIVE" -> SnapseedSelectiveControlTray(
+                                            selectedLayer,
+                                            onSnapUpdate,
+                                            onSnapDismiss,
+                                            selectedPinIndex = shell.activeSelectivePinIndex,
+                                            onSelectedPinIndexChange = { shell = shell.copy(activeSelectivePinIndex = it) }
+                                        )
+                                        "ATMOSPHERE" -> SnapseedAtmosphereTray(selectedLayer, onSnapUpdate, onSnapDismiss)
+                                        "LENS_BLUR" -> SnapseedLensBlurTray(selectedLayer, onSnapUpdate, onSnapDismiss)
+                                        "EXPAND" -> SnapseedExpandTray(selectedLayer, onSnapUpdate, onSnapDismiss)
+                                        "DOUBLE_EXP" -> SnapseedDoubleExposureTray(selectedLayer, onSnapUpdate, onSnapDismiss)
+                                        "FRAMES" -> SnapseedFramesTray(selectedLayer, onSnapUpdate, onSnapDismiss)
+                                    }
+                                }
+                            }
                         }
                     },
                     studioDockPane = {
                         DualTabbedStudioDock(
-                            layersContent = { dockMod -> layersPanelComposable(dockMod) },
-                            inspectorContent = { dockMod -> inspectorPanelComposable(dockMod) },
-                            initialTab = if (state.workspacePreset == com.example.data.model.StudioWorkspacePreset.PHOTO_RETOUCH) 1 else 0
+                            layersContent = { dockMod -> layersPanelComposable(dockMod, true) },
+                            inspectorContent = { dockMod -> inspectorPanelComposable(dockMod, true) },
+                            photoContent = { dockMod ->
+                                UnifiedPhotoDockContent(
+                                    selectedLayer = selectedLayer,
+                                    allLayers = state.layers,
+                                    activeTool = state.activeTool,
+                                    beforeAfterSplitEnabled = state.beforeAfterSplitEnabled,
+                                    textStylePresets = state.textStylePresets,
+                                    graphicStylePresets = state.savedStyles,
+                                    savedCustomLooks = state.savedCustomLooks,
+                                    onSelectTool = handleToolSelection,
+                                    onDimmedClick = handleDimmedClick,
+                                    onOpenPhotoFx = handleOpenPhotoFx,
+                                    onOpenCustomLooksDialog = { shell = shell.openModal(EditorModalSlot.CustomLooksQr) },
+                                    onUpdateLayer = { updated ->
+                                        viewModel.handleIntent(EditorIntent.UpdateLayer(updated, saveUndo = true))
+                                    },
+                                    onApplyTextStylePreset = { preset ->
+                                        viewModel.handleIntent(EditorIntent.ApplyTextStylePreset(preset))
+                                    },
+                                    onApplyGraphicStylePreset = { preset ->
+                                        viewModel.handleIntent(EditorIntent.ApplyGraphicStylePreset(preset))
+                                    },
+                                    onApplyCustomLook = { look ->
+                                        viewModel.handleIntent(EditorIntent.ApplyCustomLook(look))
+                                    },
+                                    onUpdateCanvasBackground = { bgType, color, colorEnd, angle ->
+                                        viewModel.handleIntent(
+                                            EditorIntent.UpdateArtboardBackground(
+                                                bgType = bgType,
+                                                color = color,
+                                                colorEnd = colorEnd,
+                                                gradientAngle = angle
+                                            )
+                                        )
+                                    },
+                                    onToggleBeforeAfter = { viewModel.handleIntent(EditorIntent.ToggleBeforeAfterSplit) },
+                                    onQuickAction = handleQuickAction,
+                                    modifier = dockMod
+                                )
+                            },
+                            initialTab = if (state.workspacePreset == com.example.data.model.StudioWorkspacePreset.PHOTO_RETOUCH) 2 else 1
                         )
                     },
                     modifier = Modifier
@@ -2078,7 +1722,7 @@ fun EditorScreen(
                         .fillMaxWidth()
                 ) {
                     AnimatedVisibility(
-                        visible = showLayersPanel,
+                        visible = showWideLayersPanel,
                         enter = expandHorizontally() + fadeIn(),
                         exit = shrinkHorizontally() + fadeOut()
                     ) {
@@ -2087,7 +1731,8 @@ fun EditorScreen(
                                 .width(292.dp)
                                 .fillMaxHeight()
                                 .background(colorScheme.surfaceContainerLow)
-                                .border(BorderStroke(1.dp, colorScheme.outlineVariant))
+                                .border(BorderStroke(1.dp, colorScheme.outlineVariant)),
+                            true
                         )
                     }
 
@@ -2100,13 +1745,29 @@ fun EditorScreen(
                     ) {
                         canvasContent()
 
+                        if (activeSnapseedTrayKey == "SELECTIVE" && selectedLayer != null && selectedLayer.snapseed.selectivePoints.isNotEmpty()) {
+                            SelectivePinsVisualOverlay(
+                                points = selectedLayer.snapseed.selectivePoints,
+                                activeIndex = shell.activeSelectivePinIndex.coerceIn(0, selectedLayer.snapseed.selectivePoints.lastIndex),
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+
                         // Material 3 Expressive VerticalFloatingToolbar
                         VerticalFloatingToolbar(
                             expanded = true,
-                            colors = FloatingToolbarDefaults.vibrantFloatingToolbarColors(),
+                            colors = FloatingToolbarDefaults.standardFloatingToolbarColors(
+                                toolbarContainerColor = colorScheme.surfaceContainerHigh,
+                                toolbarContentColor = colorScheme.onSurface
+                            ),
                             modifier = Modifier
                                 .align(Alignment.CenterStart)
                                 .padding(start = 12.dp)
+                                .border(
+                                    width = 0.75.dp,
+                                    color = colorScheme.outlineVariant.copy(alpha = 0.65f),
+                                    shape = RoundedCornerShape(32.dp)
+                                )
                                 .testTag("editor_vertical_floating_toolbar")
                         ) {
                             Column(
@@ -2118,65 +1779,121 @@ fun EditorScreen(
                                     activeTool = state.activeTool,
                                     clipboardCount = state.clipboardCount,
                                     selectedLayer = selectedLayer,
+                                    allLayers = state.layers,
                                     marqueeSelectMode = state.marqueeSelectMode,
                                     isVertical = true,
                                     onToolSelect = handleToolSelection,
-                                    onToggleMarquee = { viewModel.handleIntent(EditorIntent.SetMarqueeSelectMode(!state.marqueeSelectMode)) },
-                                    onOpenVectorGenerators = { showVectorGenerators = true },
-                                    onOpenMedia = { showInsertMediaDialog = true },
-                                    onQuickPaste = { viewModel.handleIntent(EditorIntent.PasteSelected) }
+                                    onDimmedClick = handleDimmedClick,
+                                    onToggleMarquee = {
+                                        shell = shell.exitFocusMode().closeModal()
+                                        viewModel.handleIntent(EditorIntent.SetActiveQuickTray(null))
+                                        viewModel.handleIntent(EditorIntent.SetMarqueeSelectMode(!state.marqueeSelectMode))
+                                    },
+                                    onOpenVectorGenerators = {
+                                        shell = shell.exitFocusMode().openModal(EditorModalSlot.VectorGenerators)
+                                    },
+                                    onOpenMedia = {
+                                        shell = shell.exitFocusMode().openModal(EditorModalSlot.InsertMedia)
+                                    },
+                                    onQuickPaste = { viewModel.handleIntent(EditorIntent.PasteSelected) },
+                                    onOpenSwipeTune = { handleOpenPhotoFx("SWIPE_TUNE") },
+                                    onOpenSnapseedTray = { tray -> handleOpenPhotoFx(tray) },
+                                    onOpenCustomLooksDialog = {
+                                        shell = shell.openModal(EditorModalSlot.CustomLooksQr)
+                                    }
                                 )
                             }
                         }
 
                         // Single primary bottom dock slot (mutually exclusive — never stacks multiple bars, with start clearance for VerticalFloatingToolbar)
-                        Box(
-                            contentAlignment = Alignment.BottomCenter,
-                            modifier = Modifier
-                                .align(Alignment.BottomCenter)
-                                .padding(start = 76.dp, end = 16.dp, top = 14.dp, bottom = 14.dp)
-                        ) {
-                            when {
-                                state.activeTool == ToolType.PENCIL -> {
-                                    ProDrawFloatingDock(
-                                        settings = state.proDrawSettings,
-                                        onUpdateSettings = { viewModel.handleIntent(EditorIntent.UpdateProDrawSettings(it)) },
-                                        onPickDrawColor = { viewModel.handleIntent(EditorIntent.ShowColorPicker(true, fill = false, target = "DRAW_COLOR")) },
-                                        onPickGlowColor = { viewModel.handleIntent(EditorIntent.ShowColorPicker(true, fill = false, target = "DRAW_GLOW_COLOR")) },
-                                        onDone = { viewModel.handleIntent(EditorIntent.SetTool(ToolType.SELECT)) }
-                                    )
-                                }
-                                state.activeTool == ToolType.PEN -> {
-                                    PenHandleModeFloatingDock(
-                                        selectedMode = activePathHandleMode,
-                                        onSelectMode = { activePathHandleMode = it },
-                                        onDone = { viewModel.handleIntent(EditorIntent.SetTool(ToolType.SELECT)) }
-                                    )
-                                }
-                                state.activeTool == ToolType.ERASER -> {
-                                    FloatingMaskBrushBar(
-                                        selectedLayer = selectedLayer,
-                                        brushSize = state.eraserWidth,
-                                        brushHardness = state.maskBrushHardness,
-                                        restoreMode = state.maskBrushRestoreMode,
-                                        onIntent = { viewModel.handleIntent(it) }
-                                    )
-                                }
-                                isRetouchOrWidthToolActive -> {
-                                    retouchAndWidthDockComposable()
-                                }
-                                state.activeQuickTray != null -> {
-                                    quickTrayComposable()
-                                }
-                                else -> {
-                                    quickBarComposable()
+                        if (!showSwipeTuneOverlay) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = Modifier
+                                    .align(Alignment.BottomCenter)
+                                    .padding(start = 76.dp, end = 16.dp, top = 14.dp, bottom = 14.dp)
+                            ) {
+                                CompatibilityHintSnackbar(
+                                    hint = shell.hintEvent,
+                                    onQuickAction = handleQuickAction,
+                                    onDismiss = { shell = shell.dismissHint() },
+                                    modifier = Modifier.widthIn(max = 560.dp)
+                                )
+                                when {
+                                    state.activeTool == ToolType.PENCIL -> {
+                                        ProDrawFloatingDock(
+                                            settings = state.proDrawSettings,
+                                            onUpdateSettings = { viewModel.handleIntent(EditorIntent.UpdateProDrawSettings(it)) },
+                                            onPickDrawColor = { viewModel.handleIntent(EditorIntent.ShowColorPicker(true, fill = false, target = "DRAW_COLOR")) },
+                                            onPickGlowColor = { viewModel.handleIntent(EditorIntent.ShowColorPicker(true, fill = false, target = "DRAW_GLOW_COLOR")) },
+                                            onDone = { viewModel.handleIntent(EditorIntent.SetTool(ToolType.SELECT)) }
+                                        )
+                                    }
+                                    state.activeTool == ToolType.PEN -> {
+                                        PenHandleModeFloatingDock(
+                                            selectedMode = activePathHandleMode,
+                                            onSelectMode = { activePathHandleMode = it },
+                                            onDone = { viewModel.handleIntent(EditorIntent.SetTool(ToolType.SELECT)) }
+                                        )
+                                    }
+                                    state.activeTool == ToolType.ERASER -> {
+                                        FloatingMaskBrushBar(
+                                            selectedLayer = selectedLayer,
+                                            brushSize = state.eraserWidth,
+                                            brushHardness = state.maskBrushHardness,
+                                            restoreMode = state.maskBrushRestoreMode,
+                                            onIntent = { viewModel.handleIntent(it) }
+                                        )
+                                    }
+                                    isRetouchOrWidthToolActive -> {
+                                        retouchAndWidthDockComposable()
+                                    }
+                                    state.activeQuickTray != null -> {
+                                        quickTrayComposable()
+                                    }
+                                    activeSnapseedTrayKey != null && selectedLayer != null -> {
+                                        val onSnapUpdate: (DesignLayer) -> Unit = { updated ->
+                                            viewModel.handleIntent(EditorIntent.UpdateLayer(updated, saveUndo = true))
+                                        }
+                                        val onSnapDismiss = { shell = shell.exitFocusMode() }
+                                        Box(modifier = Modifier.widthIn(max = 560.dp)) {
+                                            when (activeSnapseedTrayKey) {
+                                                "SELECTIVE" -> SnapseedSelectiveControlTray(
+                                                    selectedLayer,
+                                                    onSnapUpdate,
+                                                    onSnapDismiss,
+                                                    selectedPinIndex = shell.activeSelectivePinIndex,
+                                                    onSelectedPinIndexChange = { shell = shell.copy(activeSelectivePinIndex = it) }
+                                                )
+                                                "ATMOSPHERE" -> SnapseedAtmosphereTray(selectedLayer, onSnapUpdate, onSnapDismiss)
+                                                "LENS_BLUR" -> SnapseedLensBlurTray(selectedLayer, onSnapUpdate, onSnapDismiss)
+                                                "EXPAND" -> SnapseedExpandTray(selectedLayer, onSnapUpdate, onSnapDismiss)
+                                                "DOUBLE_EXP" -> SnapseedDoubleExposureTray(selectedLayer, onSnapUpdate, onSnapDismiss)
+                                                "FRAMES" -> SnapseedFramesTray(selectedLayer, onSnapUpdate, onSnapDismiss)
+                                            }
+                                        }
+                                    }
+                                    else -> {
+                                        quickBarComposable()
+                                    }
                                 }
                             }
+                        }
+
+                        if (showSwipeTuneOverlay && selectedLayer != null) {
+                            SnapseedSwipeTuneOverlay(
+                                layer = selectedLayer,
+                                onUpdateLayer = { updated ->
+                                    viewModel.handleIntent(EditorIntent.UpdateLayer(updated, saveUndo = false))
+                                },
+                                onDismiss = { shell = shell.exitFocusMode() },
+                                modifier = Modifier.fillMaxSize()
+                            )
                         }
                     }
 
                     AnimatedVisibility(
-                        visible = showInspectorPanel,
+                        visible = showWideInspectorPanel,
                         enter = expandHorizontally(expandFrom = Alignment.Start) + fadeIn(),
                         exit = shrinkHorizontally(shrinkTowards = Alignment.Start) + fadeOut()
                     ) {
@@ -2185,17 +1902,26 @@ fun EditorScreen(
                                 .width(if (layoutClass == StudioLayoutClass.EXPANDED) 340.dp else 300.dp)
                                 .fillMaxHeight()
                                 .background(colorScheme.surfaceContainerLow)
-                                .border(BorderStroke(1.dp, colorScheme.outlineVariant))
+                                .border(BorderStroke(1.dp, colorScheme.outlineVariant)),
+                            true
                         )
                     }
                 }
             } else {
-                // COMPACT PHONE LAYOUT
-                Box(
+                // COMPACT PHONE LAYOUT — Unified 5-tab navigation (Create | Edit | Photo | Layers | More)
+                val phoneDensity = LocalDensity.current
+                var phoneNavBarHeightPx by remember { mutableIntStateOf(0) }
+                BoxWithConstraints(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
                 ) {
+                    val phoneNavBarHeightDp = with(phoneDensity) { phoneNavBarHeightPx.toDp() }
+                        .let { if (it > 0.dp) it else 68.dp }
+                    val availableAboveNav = (maxHeight - phoneNavBarHeightDp).coerceAtLeast(220.dp)
+                    val visibleSheetMaxHeight = (availableAboveNav * 0.56f).coerceIn(190.dp, 440.dp)
+                    val totalSheetMaxHeight = visibleSheetMaxHeight + phoneNavBarHeightDp
+
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
@@ -2205,25 +1931,138 @@ fun EditorScreen(
                         canvasContent()
                     }
 
-                    // Single primary bottom dock slot on compact layout (rendered beneath sidebar drawer and auto-hidden while Layers sidebar is open)
+                    if (activeSnapseedTrayKey == "SELECTIVE" && selectedLayer != null && selectedLayer.snapseed.selectivePoints.isNotEmpty()) {
+                        SelectivePinsVisualOverlay(
+                            points = selectedLayer.snapseed.selectivePoints,
+                            activeIndex = shell.activeSelectivePinIndex.coerceIn(0, selectedLayer.snapseed.selectivePoints.lastIndex),
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
+
+                    val hasActiveToolDock = state.activeTool == ToolType.PENCIL ||
+                        state.activeTool == ToolType.PEN ||
+                        state.activeTool == ToolType.ERASER ||
+                        isRetouchOrWidthToolActive ||
+                        state.activeQuickTray != null ||
+                        activeSnapseedTrayKey != null
+
+                    val activeFocusCommitMeta: Triple<String, String, (() -> Unit)?>? = when {
+                        hasActiveToolDock || showSwipeTuneOverlay -> null
+                        state.gizmo3DActive && selectedLayer != null -> Triple(
+                            "3D Trackball",
+                            "Drag sphere to orbit • outer ring to roll",
+                            null
+                        )
+                        state.perspectiveEditMode && selectedLayer != null -> Triple(
+                            "Perspective Pin",
+                            "Drag 4 corners on canvas",
+                            {
+                                viewModel.handleIntent(
+                                    EditorIntent.UpdateLayer(
+                                        selectedLayer.copy(
+                                            quadTopLeftX = 0f, quadTopLeftY = 0f,
+                                            quadTopRightX = 0f, quadTopRightY = 0f,
+                                            quadBottomRightX = 0f, quadBottomRightY = 0f,
+                                            quadBottomLeftX = 0f, quadBottomLeftY = 0f,
+                                            showPerspectiveGrid = false
+                                        ),
+                                        saveUndo = true
+                                    )
+                                )
+                            }
+                        )
+                        state.puppetWarpEditMode && selectedLayer != null -> Triple(
+                            "Puppet Warp",
+                            "Tap inside layer to drop pin • drag to bend",
+                            null
+                        )
+                        state.freeformGradientEditMode && selectedLayer != null -> Triple(
+                            "Freeform Gradient",
+                            "Drag color pins to blend",
+                            null
+                        )
+                        state.intertwineInputMode != IntertwineInputMode.OFF && selectedLayer != null -> Triple(
+                            "Intertwine Weave",
+                            "Tap overlap crossings to flip over/under",
+                            null
+                        )
+                        state.cropEditMode && selectedLayer != null -> Triple(
+                            "Crop Photo",
+                            "Drag corners or edges to frame",
+                            null
+                        )
+                        state.bezierMaskEditMode && selectedLayer != null -> Triple(
+                            "Bezier Mask",
+                            "Drag polygon mask handles",
+                            null
+                        )
+                        state.gradientHandleEditMode && selectedLayer != null -> Triple(
+                            "Gradient Handles",
+                            "Drag stops on canvas",
+                            null
+                        )
+                        state.bgCutoutBrushMode != CutoutBrushMode.NONE && selectedLayer?.type == LayerType.IMAGE -> Triple(
+                            "Cutout Brush",
+                            "Paint keep/remove strokes on photo",
+                            null
+                        )
+                        state.marqueeSelectMode -> Triple(
+                            "Box Select",
+                            "Drag box over layers to multi-select",
+                            null
+                        )
+                        else -> null
+                    }
+
+                    val isBottomFocusOccupied = hasActiveToolDock || activeFocusCommitMeta != null || showSwipeTuneOverlay
+
+                    val isSheetOverlayVisible = shell.activeSheet != EditorSheetSlot.None &&
+                        !isBottomFocusOccupied &&
+                        !showMotionTimeline
+
+                    // Subtle backdrop scrim behind the drawer so canvas depth is clear (tap to dismiss)
                     androidx.compose.animation.AnimatedVisibility(
-                        visible = !showLayersPanel,
-                        enter = slideInVertically { it } + fadeIn(),
-                        exit = slideOutVertically { it } + fadeOut(),
+                        visible = isSheetOverlayVisible,
+                        enter = fadeIn(animationSpec = tween(180)),
+                        exit = fadeOut(animationSpec = tween(140)),
                         modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .then(if (!showInspectorPanel) Modifier.navigationBarsPadding() else Modifier)
-                            .padding(horizontal = 12.dp, vertical = 10.dp)
+                            .fillMaxSize()
+                            .zIndex(0.5f)
                     ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(Color.Black.copy(alpha = 0.24f))
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null,
+                                    onClick = { shell = shell.copy(activeSheet = EditorSheetSlot.None) }
+                                )
+                        )
+                    }
+
+                    if (!showSwipeTuneOverlay) {
+                        val showingUnifiedBottomNav = !hasActiveToolDock && activeFocusCommitMeta == null && !showMotionTimeline
+
+                        // zIndex(1f): Sheet, mini-inspector pill, and hint snackbar sit cleanly BEHIND the bottom nav bar
                         Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .fillMaxWidth()
+                                .zIndex(1f),
+                            horizontalAlignment = Alignment.CenterHorizontally
                         ) {
+                            CompatibilityHintSnackbar(
+                                hint = shell.hintEvent,
+                                onQuickAction = handleQuickAction,
+                                onDismiss = { shell = shell.dismissHint() }
+                            )
+
                             if (selectedLayer != null &&
-                                !showInspectorPanel &&
+                                shell.activeSheet == EditorSheetSlot.None &&
                                 state.activeTool == ToolType.SELECT &&
-                                state.activeQuickTray == null &&
-                                !isRetouchOrWidthToolActive
+                                !isBottomFocusOccupied &&
+                                !showMotionTimeline
                             ) {
                                 PhoneThumbMiniInspectorPill(
                                     layer = selectedLayer,
@@ -2237,253 +2076,315 @@ fun EditorScreen(
                                         viewModel.handleIntent(EditorIntent.DuplicateSelected)
                                     },
                                     onOpenFullInspector = {
-                                        showInspectorPanel = true
-                                    }
+                                        shell = shell.openSheet(EditorSheetSlot.EditSheet(EditSheetMode.FULL))
+                                    },
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                                 )
                             }
-                            Box(contentAlignment = Alignment.BottomCenter) {
+
                             when {
-                                state.activeTool == ToolType.PENCIL -> {
-                                    ProDrawFloatingDock(
-                                        settings = state.proDrawSettings,
-                                        onUpdateSettings = { viewModel.handleIntent(EditorIntent.UpdateProDrawSettings(it)) },
-                                        onPickDrawColor = { viewModel.handleIntent(EditorIntent.ShowColorPicker(true, fill = false, target = "DRAW_COLOR")) },
-                                        onPickGlowColor = { viewModel.handleIntent(EditorIntent.ShowColorPicker(true, fill = false, target = "DRAW_GLOW_COLOR")) },
-                                        onDone = { viewModel.handleIntent(EditorIntent.SetTool(ToolType.SELECT)) }
+                                hasActiveToolDock -> {
+                                    Box(
+                                        contentAlignment = Alignment.BottomCenter,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .navigationBarsPadding()
+                                            .padding(horizontal = 12.dp, vertical = 8.dp)
+                                    ) {
+                                        when {
+                                            state.activeTool == ToolType.PENCIL -> {
+                                                ProDrawFloatingDock(
+                                                    settings = state.proDrawSettings,
+                                                    onUpdateSettings = { viewModel.handleIntent(EditorIntent.UpdateProDrawSettings(it)) },
+                                                    onPickDrawColor = { viewModel.handleIntent(EditorIntent.ShowColorPicker(true, fill = false, target = "DRAW_COLOR")) },
+                                                    onPickGlowColor = { viewModel.handleIntent(EditorIntent.ShowColorPicker(true, fill = false, target = "DRAW_GLOW_COLOR")) },
+                                                    onDone = { viewModel.handleIntent(EditorIntent.SetTool(ToolType.SELECT)) }
+                                                )
+                                            }
+                                            state.activeTool == ToolType.PEN -> {
+                                                PenHandleModeFloatingDock(
+                                                    selectedMode = activePathHandleMode,
+                                                    onSelectMode = { activePathHandleMode = it },
+                                                    onDone = { viewModel.handleIntent(EditorIntent.SetTool(ToolType.SELECT)) }
+                                                )
+                                            }
+                                            state.activeTool == ToolType.ERASER -> {
+                                                FloatingMaskBrushBar(
+                                                    selectedLayer = selectedLayer,
+                                                    brushSize = state.eraserWidth,
+                                                    brushHardness = state.maskBrushHardness,
+                                                    restoreMode = state.maskBrushRestoreMode,
+                                                    onIntent = { viewModel.handleIntent(it) }
+                                                )
+                                            }
+                                            isRetouchOrWidthToolActive -> {
+                                                retouchAndWidthDockComposable()
+                                            }
+                                            state.activeQuickTray != null -> {
+                                                quickTrayComposable()
+                                            }
+                                            activeSnapseedTrayKey != null && selectedLayer != null -> {
+                                                val onSnapUpdate: (DesignLayer) -> Unit = { updated ->
+                                                    viewModel.handleIntent(EditorIntent.UpdateLayer(updated, saveUndo = true))
+                                                }
+                                                val onSnapDismiss = { shell = shell.exitFocusMode() }
+                                                when (activeSnapseedTrayKey) {
+                                                    "SELECTIVE" -> SnapseedSelectiveControlTray(
+                                                        selectedLayer,
+                                                        onSnapUpdate,
+                                                        onSnapDismiss,
+                                                        selectedPinIndex = shell.activeSelectivePinIndex,
+                                                        onSelectedPinIndexChange = { shell = shell.copy(activeSelectivePinIndex = it) }
+                                                    )
+                                                    "ATMOSPHERE" -> SnapseedAtmosphereTray(selectedLayer, onSnapUpdate, onSnapDismiss)
+                                                    "LENS_BLUR" -> SnapseedLensBlurTray(selectedLayer, onSnapUpdate, onSnapDismiss)
+                                                    "EXPAND" -> SnapseedExpandTray(selectedLayer, onSnapUpdate, onSnapDismiss)
+                                                    "DOUBLE_EXP" -> SnapseedDoubleExposureTray(selectedLayer, onSnapUpdate, onSnapDismiss)
+                                                    "FRAMES" -> SnapseedFramesTray(selectedLayer, onSnapUpdate, onSnapDismiss)
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                                activeFocusCommitMeta != null -> {
+                                    CanvasFocusCommitBar(
+                                        title = activeFocusCommitMeta.first,
+                                        subtitle = activeFocusCommitMeta.second,
+                                        onReset = activeFocusCommitMeta.third,
+                                        onDone = {
+                                            clearActiveViewModelFocusMode()
+                                            shell = shell.exitFocusMode()
+                                        }
                                     )
                                 }
-                                state.activeTool == ToolType.PEN -> {
-                                    PenHandleModeFloatingDock(
-                                        selectedMode = activePathHandleMode,
-                                        onSelectMode = { activePathHandleMode = it },
-                                        onDone = { viewModel.handleIntent(EditorIntent.SetTool(ToolType.SELECT)) }
-                                    )
-                                }
-                                state.activeTool == ToolType.ERASER -> {
-                                    FloatingMaskBrushBar(
+                                !showMotionTimeline -> {
+                                    UnifiedActiveSheetHost(
+                                        activeSheet = shell.activeSheet,
                                         selectedLayer = selectedLayer,
-                                        brushSize = state.eraserWidth,
-                                        brushHardness = state.maskBrushHardness,
-                                        restoreMode = state.maskBrushRestoreMode,
-                                        onIntent = { viewModel.handleIntent(it) }
-                                    )
-                                }
-                                isRetouchOrWidthToolActive -> {
-                                    retouchAndWidthDockComposable()
-                                }
-                                state.activeQuickTray != null -> {
-                                    quickTrayComposable()
-                                }
-                                showCompactQuickBar -> {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        Surface(
-                                            onClick = { showCompactQuickBar = false },
-                                            shape = RoundedCornerShape(16.dp),
-                                            color = colorScheme.primaryContainer,
-                                            contentColor = colorScheme.onPrimaryContainer,
-                                            tonalElevation = 4.dp,
-                                            modifier = Modifier
-                                                .heightIn(min = 48.dp)
-                                                .testTag("compact_switch_to_tools_bar")
-                                        ) {
-                                            Row(
-                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.Default.Handyman,
-                                                    contentDescription = "Switch to Tools Bar",
-                                                    modifier = Modifier.size(16.dp)
-                                                )
-                                                Text(
-                                                    text = "Tools",
-                                                    fontSize = 11.sp,
-                                                    fontWeight = FontWeight.Bold
-                                                )
-                                            }
-                                        }
-                                        Box(modifier = Modifier.weight(1f, fill = false)) {
-                                            quickBarComposable()
-                                        }
-                                    }
-                                }
-                                else -> {
-                                    HorizontalFloatingToolbar(
-                                        expanded = true,
-                                        colors = FloatingToolbarDefaults.vibrantFloatingToolbarColors(),
-                                        modifier = Modifier.testTag("editor_horizontal_floating_toolbar")
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.horizontalScroll(rememberScrollState()),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(2.dp)
-                                        ) {
-                                            CategorizedStudioToolbar(
-                                                activeTool = state.activeTool,
-                                                clipboardCount = state.clipboardCount,
-                                                selectedLayer = selectedLayer,
-                                                marqueeSelectMode = state.marqueeSelectMode,
-                                                isVertical = false,
-                                                onToolSelect = handleToolSelection,
-                                                onToggleMarquee = { viewModel.handleIntent(EditorIntent.SetMarqueeSelectMode(!state.marqueeSelectMode)) },
-                                                onOpenVectorGenerators = { showVectorGenerators = true },
-                                                onOpenMedia = { showInsertMediaDialog = true },
-                                                onQuickPaste = { viewModel.handleIntent(EditorIntent.PasteSelected) }
+                                        allLayers = state.layers,
+                                        selectedCount = state.selectedIds.size,
+                                        activeTool = state.activeTool,
+                                        marqueeSelectMode = state.marqueeSelectMode,
+                                        clipboardCount = state.clipboardCount,
+                                        artboardCount = state.artboards.size,
+                                        beforeAfterSplitEnabled = state.beforeAfterSplitEnabled,
+                                        perspectiveEditMode = state.perspectiveEditMode,
+                                        puppetWarpEditMode = state.puppetWarpEditMode,
+                                        freeformGradientEditMode = state.freeformGradientEditMode,
+                                        intertwineActive = state.intertwineInputMode != IntertwineInputMode.OFF,
+                                        gizmo3DActive = state.gizmo3DActive,
+                                        cropEditMode = state.cropEditMode,
+                                        artboardBgType = state.artboardBgType,
+                                        magnetSnapEnabled = state.magnetSnapEnabled,
+                                        textStylePresets = state.textStylePresets,
+                                        graphicStylePresets = state.savedStyles,
+                                        savedCustomLooks = state.savedCustomLooks,
+                                        inspectorContent = { m -> inspectorPanelComposable(m, false) },
+                                        layersContent = { m -> layersPanelComposable(m, false) },
+                                        quickBarContent = quickBarComposable,
+                                        onDismiss = { shell = shell.copy(activeSheet = EditorSheetSlot.None) },
+                                        onSetEditMode = { mode -> shell = shell.setEditMode(mode) },
+                                        onSelectTool = handleToolSelection,
+                                        onDimmedClick = handleDimmedClick,
+                                        onToggleMarquee = {
+                                            shell = shell.copy(activeSheet = EditorSheetSlot.None, canvasFocusMode = CanvasFocusMode.None)
+                                            viewModel.handleIntent(EditorIntent.SetActiveQuickTray(null))
+                                            viewModel.handleIntent(EditorIntent.SetMarqueeSelectMode(!state.marqueeSelectMode))
+                                        },
+                                        onQuickPaste = { viewModel.handleIntent(EditorIntent.PasteSelected) },
+                                        onPickPhotoDirect = {
+                                            shell = shell.copy(activeSheet = EditorSheetSlot.None)
+                                            imagePickerLauncher.launch(
+                                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                                             )
-                                            Surface(
-                                                onClick = { showCompactQuickBar = true },
-                                                shape = RoundedCornerShape(14.dp),
-                                                color = Color.Transparent,
-                                                contentColor = LocalContentColor.current,
-                                                modifier = Modifier
-                                                    .widthIn(min = 48.dp)
-                                                    .heightIn(min = 48.dp)
-                                                    .testTag("compact_switch_to_quick_bar")
-                                            ) {
-                                                Column(
-                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 5.dp),
-                                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                                                ) {
-                                                    Icon(
-                                                        imageVector = Icons.Default.AutoFixHigh,
-                                                        contentDescription = "Quick Actions Bar",
-                                                        modifier = Modifier.size(20.dp)
-                                                    )
-                                                    Text(
-                                                        text = "Quick",
-                                                        fontSize = 10.sp,
-                                                        lineHeight = 12.sp,
-                                                        fontWeight = FontWeight.Medium,
-                                                        maxLines = 1,
-                                                        softWrap = false
-                                                    )
-                                                }
+                                        },
+                                        onOpenCamera = {
+                                            shell = shell.copy(activeSheet = EditorSheetSlot.None)
+                                            launchCameraCapture("LAYER")
+                                        },
+                                        onImportSvg = {
+                                            shell = shell.copy(activeSheet = EditorSheetSlot.None)
+                                            svgImportLauncher.launch(arrayOf("image/svg+xml", "text/xml", "*/*"))
+                                        },
+                                        onOpenMediaDialog = {
+                                            shell = shell.openModal(EditorModalSlot.InsertMedia)
+                                        },
+                                        onOpenShapePicker = {
+                                            shell = shell.openModal(EditorModalSlot.ShapePicker)
+                                        },
+                                        onOpenVectorGenerators = {
+                                            shell = shell.openModal(EditorModalSlot.VectorGenerators)
+                                        },
+                                        onOpenVectorizer = {
+                                            shell = shell.openModal(EditorModalSlot.Vectorizer)
+                                        },
+                                        onOpenBrushStudio = {
+                                            shell = shell.openModal(EditorModalSlot.CustomBrushStudio)
+                                        },
+                                        onOpenPatternMaker = {
+                                            shell = shell.openModal(EditorModalSlot.PatternMaker)
+                                        },
+                                        onOpenQuickTray = { tray ->
+                                            shell = shell.copy(activeSheet = EditorSheetSlot.None, canvasFocusMode = CanvasFocusMode.None)
+                                            viewModel.handleIntent(EditorIntent.SetActiveQuickTray(tray))
+                                        },
+                                        onOpenPhotoFx = handleOpenPhotoFx,
+                                        onOpenCustomLooksDialog = {
+                                            shell = shell.openModal(EditorModalSlot.CustomLooksQr)
+                                        },
+                                        onUpdateLayer = { updated ->
+                                            viewModel.handleIntent(EditorIntent.UpdateLayer(updated, saveUndo = true))
+                                        },
+                                        onApplyTextStylePreset = { preset ->
+                                            viewModel.handleIntent(EditorIntent.ApplyTextStylePreset(preset))
+                                        },
+                                        onApplyGraphicStylePreset = { preset ->
+                                            viewModel.handleIntent(EditorIntent.ApplyGraphicStylePreset(preset))
+                                        },
+                                        onApplyCustomLook = { look ->
+                                            viewModel.handleIntent(EditorIntent.ApplyCustomLook(look))
+                                        },
+                                        onUpdateCanvasBackground = { bgType, color, colorEnd, angle ->
+                                            viewModel.handleIntent(
+                                                EditorIntent.UpdateArtboardBackground(
+                                                    bgType = bgType,
+                                                    color = color,
+                                                    colorEnd = colorEnd,
+                                                    gradientAngle = angle
+                                                )
+                                            )
+                                        },
+                                        onToggleBeforeAfter = {
+                                            viewModel.handleIntent(EditorIntent.ToggleBeforeAfterSplit)
+                                        },
+                                        onTogglePerspective = {
+                                            val compat = ToolCompatibilityMatrix.evaluateVectorOr3D("Perspective Pin", selectedLayer, allowImage = true, allLayers = state.layers)
+                                            if (compat is ToolCompatibilityResult.Dimmed) handleDimmedClick(compat)
+                                            else {
+                                                shell = shell.copy(activeSheet = EditorSheetSlot.None)
+                                                viewModel.handleIntent(EditorIntent.SetPerspectiveEditMode(!state.perspectiveEditMode))
                                             }
-                                            Surface(
-                                                onClick = {
-                                                    haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
-                                                    val next = !showInspectorPanel
-                                                    showInspectorPanel = next
-                                                    if (next) showLayersPanel = false
-                                                },
-                                                shape = RoundedCornerShape(14.dp),
-                                                color = if (showInspectorPanel) colorScheme.surface else Color.Transparent,
-                                                contentColor = if (showInspectorPanel) colorScheme.primary else LocalContentColor.current,
-                                                modifier = Modifier
-                                                    .widthIn(min = 48.dp)
-                                                    .heightIn(min = 48.dp)
-                                                    .testTag("editor_inspector_toggle_compact")
-                                            ) {
-                                                Column(
-                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 5.dp),
-                                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                                                ) {
-                                                    Icon(
-                                                        imageVector = if (showInspectorPanel) Icons.Default.KeyboardArrowDown else Icons.Default.Tune,
-                                                        contentDescription = "Toggle Inspector Panel",
-                                                        modifier = Modifier.size(20.dp)
-                                                    )
-                                                    Text(
-                                                        text = "Edit",
-                                                        fontSize = 10.sp,
-                                                        lineHeight = 12.sp,
-                                                        fontWeight = if (showInspectorPanel) FontWeight.Bold else FontWeight.Medium,
-                                                        maxLines = 1,
-                                                        softWrap = false
-                                                    )
-                                                }
+                                        },
+                                        onTogglePuppetWarp = {
+                                            val compat = ToolCompatibilityMatrix.evaluateVectorOr3D("Puppet Warp", selectedLayer, allowImage = true, allLayers = state.layers)
+                                            if (compat is ToolCompatibilityResult.Dimmed) handleDimmedClick(compat)
+                                            else {
+                                                shell = shell.copy(activeSheet = EditorSheetSlot.None)
+                                                viewModel.handleIntent(EditorIntent.SetPuppetWarpEditMode(!state.puppetWarpEditMode))
                                             }
-                                        }
+                                        },
+                                        onToggleFreeformGradient = {
+                                            val compat = ToolCompatibilityMatrix.evaluateVectorOr3D("Freeform Gradient", selectedLayer, allowImage = false, allLayers = state.layers)
+                                            if (compat is ToolCompatibilityResult.Dimmed) handleDimmedClick(compat)
+                                            else {
+                                                shell = shell.copy(activeSheet = EditorSheetSlot.None)
+                                                viewModel.handleIntent(EditorIntent.SetFreeformGradientEditMode(!state.freeformGradientEditMode))
+                                            }
+                                        },
+                                        onToggleIntertwine = {
+                                            val compat = ToolCompatibilityMatrix.evaluateVectorOr3D("Intertwine", selectedLayer, allowImage = true, allLayers = state.layers)
+                                            if (compat is ToolCompatibilityResult.Dimmed) handleDimmedClick(compat)
+                                            else {
+                                                shell = shell.copy(activeSheet = EditorSheetSlot.None)
+                                                viewModel.handleIntent(
+                                                    EditorIntent.SetIntertwineInputMode(
+                                                        if (state.intertwineInputMode == IntertwineInputMode.TAP_ZONE) IntertwineInputMode.OFF else IntertwineInputMode.TAP_ZONE
+                                                    )
+                                                )
+                                            }
+                                        },
+                                        onToggle3DGizmo = {
+                                            val compat = ToolCompatibilityMatrix.evaluateVectorOr3D("3D Gizmo", selectedLayer, allowImage = false, allLayers = state.layers)
+                                            if (compat is ToolCompatibilityResult.Dimmed) handleDimmedClick(compat)
+                                            else {
+                                                shell = shell.copy(activeSheet = EditorSheetSlot.None)
+                                                if (selectedLayer != null && !selectedLayer.is3DEnabled) {
+                                                    viewModel.handleIntent(EditorIntent.UpdateLayer(selectedLayer.copy(is3DEnabled = true)))
+                                                }
+                                                viewModel.handleIntent(EditorIntent.SetGizmo3DActive(!state.gizmo3DActive))
+                                            }
+                                        },
+                                        onToggleCrop = {
+                                            if (selectedLayer?.type != LayerType.IMAGE) {
+                                                handleDimmedClick(ToolCompatibilityResult.Dimmed("Crop applies to photo layers.", CompatibilityQuickAction.ADD_PHOTO))
+                                            } else {
+                                                shell = shell.copy(activeSheet = EditorSheetSlot.None)
+                                                viewModel.handleIntent(EditorIntent.SetCropEditMode(!state.cropEditMode))
+                                            }
+                                        },
+                                        onAddAdjustmentLayer = {
+                                            viewModel.handleIntent(EditorIntent.AddAdjustmentLayer)
+                                        },
+                                        onGroupSelected = {
+                                            viewModel.handleIntent(EditorIntent.GroupSelected)
+                                        },
+                                        onToggleArtboards = {
+                                            shell = shell.copy(activeSheet = EditorSheetSlot.None)
+                                            viewModel.handleIntent(EditorIntent.ToggleArtboardStrip)
+                                        },
+                                        onOpenMotionTimeline = {
+                                            shell = shell.enterFocusMode(CanvasFocusMode.MotionTimeline)
+                                        },
+                                        onOpenBrandKits = {
+                                            shell = shell.openModal(EditorModalSlot.BrandKits)
+                                        },
+                                        onOpenRepeatDialog = {
+                                            val compat = ToolCompatibilityMatrix.evaluateRepeat(selectedLayer)
+                                            if (compat is ToolCompatibilityResult.Dimmed) handleDimmedClick(compat)
+                                            else shell = shell.openModal(EditorModalSlot.RepeatDialog)
+                                        },
+                                        onOpenHistoryTimeline = {
+                                            shell = shell.openModal(EditorModalSlot.HistoryTimeline)
+                                        },
+                                        onOpenCommandPalette = {
+                                            shell = shell.openModal(EditorModalSlot.CommandPalette)
+                                        },
+                                        onOpenShortcuts = {
+                                            shell = shell.openModal(EditorModalSlot.KeyboardShortcuts)
+                                        },
+                                        onOpenSettings = {
+                                            shell = shell.openModal(EditorModalSlot.Settings)
+                                        },
+                                        onQuickAction = handleQuickAction,
+                                        maxSheetHeight = totalSheetMaxHeight,
+                                        bottomNavOverlap = phoneNavBarHeightDp
+                                    )
+                                    // Reserve space when no sheet is open so hints/mini-inspector float cleanly above the nav bar
+                                    if (shell.activeSheet == EditorSheetSlot.None) {
+                                        Spacer(Modifier.height(phoneNavBarHeightDp))
                                     }
                                 }
                             }
-                            }
                         }
-                    }
 
-                    androidx.compose.animation.AnimatedVisibility(
-                        visible = showLayersPanel,
-                        enter = fadeIn(animationSpec = tween(180)),
-                        exit = fadeOut(animationSpec = tween(160))
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(colorScheme.scrim.copy(alpha = 0.32f))
-                                .clickable { showLayersPanel = false }
-                                .testTag("compact_layers_scrim")
-                        )
-                    }
-
-                    androidx.compose.animation.AnimatedVisibility(
-                        visible = showLayersPanel,
-                        enter = slideInHorizontally(animationSpec = tween(180)) { -it } + fadeIn(animationSpec = tween(160)),
-                        exit = slideOutHorizontally(animationSpec = tween(160)) { -it } + fadeOut(animationSpec = tween(140)),
-                        modifier = Modifier.align(Alignment.CenterStart)
-                    ) {
-                        Surface(
-                            shape = RoundedCornerShape(topEnd = 24.dp, bottomEnd = 24.dp),
-                            color = colorScheme.surfaceContainerLow,
-                            tonalElevation = 6.dp,
-                            shadowElevation = 10.dp,
-                            border = BorderStroke(1.dp, colorScheme.outlineVariant),
-                            modifier = Modifier
-                                .width(300.dp)
-                                .fillMaxHeight()
-                                .testTag("compact_layers_drawer")
-                        ) {
-                            layersPanelComposable(Modifier.fillMaxSize())
-                        }
-                    }
-                }
-
-                AnimatedVisibility(
-                    visible = showInspectorPanel,
-                    enter = slideInVertically(animationSpec = tween(180)) { it } + fadeIn(animationSpec = tween(160)),
-                    exit = slideOutVertically(animationSpec = tween(160)) { it } + fadeOut(animationSpec = tween(140))
-                ) {
-                    Surface(
-                        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-                        color = colorScheme.surfaceContainerLow,
-                        tonalElevation = 6.dp,
-                        shadowElevation = 12.dp,
-                        border = BorderStroke(1.dp, colorScheme.outlineVariant),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(324.dp)
-                            .navigationBarsPadding()
-                            .testTag("compact_inspector_sheet")
-                    ) {
-                        Column(modifier = Modifier.fillMaxSize()) {
-                            // Material 3 Bottom Sheet Drag Handle Pill (tap to collapse)
-                            Box(
+                        // zIndex(2f): Navigation bar stays permanently anchored ON TOP of any open sheet/drawer
+                        if (showingUnifiedBottomNav) {
+                            UnifiedBottomNavBar(
+                                activeSheet = shell.activeSheet,
+                                selectedCount = state.selectedIds.size,
+                                hasActiveLayerContext = selectedLayer != null,
+                                isPhotoLayerSelected = selectedLayer?.type == LayerType.IMAGE || selectedLayer?.type == LayerType.ADJUSTMENT,
+                                onSelectTab = { tab ->
+                                    haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                                    shell = shell.toggleTab(tab)
+                                },
+                                onBarHeightPxChanged = { phoneNavBarHeightPx = it },
                                 modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable { showInspectorPanel = false }
-                                    .padding(vertical = 8.dp)
-                                    .testTag("compact_inspector_drag_handle"),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .width(36.dp)
-                                        .height(4.dp)
-                                        .clip(CircleShape)
-                                        .background(colorScheme.outlineVariant)
-                                )
-                            }
-                            inspectorPanelComposable(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .weight(1f)
+                                    .align(Alignment.BottomCenter)
+                                    .zIndex(2f)
                             )
                         }
+                    }
+
+                    if (showSwipeTuneOverlay && selectedLayer != null) {
+                        SnapseedSwipeTuneOverlay(
+                            layer = selectedLayer,
+                            onUpdateLayer = { updated ->
+                                viewModel.handleIntent(EditorIntent.UpdateLayer(updated, saveUndo = false))
+                            },
+                            onDismiss = { shell = shell.exitFocusMode() },
+                            modifier = Modifier.fillMaxSize()
+                        )
                     }
                 }
             }
@@ -2576,196 +2477,189 @@ fun EditorScreen(
                     },
                     onClose = {
                         motionIsPlaying = false
-                        showMotionTimeline = false
+                        shell = shell.exitFocusMode()
                     },
                     modifier = Modifier.navigationBarsPadding()
                 )
             }
         }
 
-        // MODALS
-        if (showShapePickerMenu) {
-            ShapeSelectorPopover(
-                onSelectDrawTool = { lt ->
-                    showShapePickerMenu = false
-                    val drawTool = when (lt) {
-                        LayerType.RECTANGLE -> ToolType.RECTANGLE
-                        LayerType.CIRCLE -> ToolType.CIRCLE
-                        LayerType.TRIANGLE -> ToolType.TRIANGLE
-                        LayerType.POLYGON -> ToolType.POLYGON
-                        LayerType.STAR -> ToolType.STAR
-                        LayerType.COG -> ToolType.COG
-                        LayerType.CLOUD -> ToolType.CLOUD
-                        LayerType.DONUT -> ToolType.DONUT
-                        LayerType.ARROW -> ToolType.ARROW
-                        LayerType.HEART -> ToolType.HEART
-                        LayerType.CALLOUT -> ToolType.CALLOUT
-                        LayerType.CROSS -> ToolType.CROSS
-                        LayerType.SHIELD -> ToolType.SHIELD
-                        LayerType.ISOMETRIC_CUBE -> ToolType.ISOMETRIC_CUBE
-                        else -> ToolType.RECTANGLE
-                    }
-                    viewModel.handleIntent(EditorIntent.SetTool(drawTool))
-                },
-                onDropCentered = { lt ->
-                    showShapePickerMenu = false
-                    viewModel.handleIntent(EditorIntent.AddLayer(lt))
-                    viewModel.handleIntent(EditorIntent.SetTool(ToolType.SELECT))
-                },
-                onDismiss = { showShapePickerMenu = false }
-            )
-        }
-
-        if (showInsertMediaDialog) {
-            InsertMediaDialog(
-                onImportPhoto = {
-                    showInsertMediaDialog = false
-                    imagePickerLauncher.launch(
-                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                    )
-                },
-                onLaunchVectorizer = {
-                    showInsertMediaDialog = false
-                    showInEditorVectorizer = true
-                },
-                onImportSvg = {
-                    showInsertMediaDialog = false
-                    svgImportLauncher.launch(arrayOf("image/svg+xml", "text/xml", "*/*"))
-                },
-                onCaptureCamera = {
-                    showInsertMediaDialog = false
-                    launchCameraCapture("LAYER")
-                },
-                onOpenVectorGenerators = {
-                    showInsertMediaDialog = false
-                    showVectorGenerators = true
-                },
-                onDismiss = { showInsertMediaDialog = false }
-            )
-        }
-
-        if (showVectorGenerators) {
-            VectorGeneratorsDialog(
-                artboardWidth = state.artboardWidth,
-                artboardHeight = state.artboardHeight,
-                defaultColor = selectedLayer?.fillColor ?: 0xFF11131D.toInt(),
-                onInsertLayer = { layer ->
-                    showVectorGenerators = false
-                    viewModel.handleIntent(EditorIntent.AddLayer(layer.type, layer))
-                    viewModel.handleIntent(EditorIntent.SetTool(ToolType.SELECT))
-                },
-                onDismiss = { showVectorGenerators = false }
-            )
-        }
-
-        if (showCommandPalette) {
-            val paletteActions = remember(
-                state.selectedIds, state.clipboardCount, state.showRulers, state.wireframeMode,
-                state.gridEnabled, state.snapEnabled, state.proDrawSettings.symmetryMode,
-                state.perspectiveGridMode, state.beforeAfterSplitEnabled, selectedLayer?.type
-            ) {
-                val selectedLayersList = state.layers.filter { it.id in state.selectedIds }
-                val selText = selectedLayersList.firstOrNull { it.type == LayerType.TEXT }
-                val selPathTarget = selectedLayersList.firstOrNull { it.type != LayerType.TEXT && it.type != LayerType.IMAGE && it.type != LayerType.GROUP && it.type != LayerType.ADJUSTMENT }
-                buildList {
-                    add(CommandPaletteAction("tool_select", "Select & Transform Tool", "Tools", "V", Icons.Default.PanToolAlt) { viewModel.handleIntent(EditorIntent.SetTool(ToolType.SELECT)) })
-                    add(CommandPaletteAction("studio_motion_timeline", "Keyframe Motion Timeline", "Animation", "", Icons.Default.Movie, "animate keyframe gif bezier timeline") {
-                        showMotionTimeline = !showMotionTimeline
-                        if (!showMotionTimeline) motionIsPlaying = false
-                    })
-                    add(CommandPaletteAction("studio_brand_kits", "Offline Brand Kits", "Studio", "", Icons.Default.Palette, "brand kit colors fonts swatch identity") {
-                        showBrandKitDialog = true
-                    })
-                    add(CommandPaletteAction("tool_pen", "Bezier Pen Tool", "Tools", "P", Icons.Default.Gesture) { viewModel.handleIntent(EditorIntent.SetTool(ToolType.PEN)) })
-                    add(CommandPaletteAction("tool_text", "Text Tool", "Tools", "T", Icons.Default.TextFields) { viewModel.handleIntent(EditorIntent.SetTool(ToolType.TEXT)) })
-                    add(CommandPaletteAction("tool_pencil", "Pro Draw / Textured Brushes", "Tools", "B", Icons.Default.Edit, "charcoal spray watercolor stylus") { viewModel.handleIntent(EditorIntent.SetTool(ToolType.PENCIL)) })
-                    add(CommandPaletteAction("tool_symmetry", "Symmetry & Mandala Draw (Radial 6x)", "Tools", "", Icons.Default.AutoAwesome, "mandala mirror kaleidoscope") {
-                        viewModel.handleIntent(EditorIntent.UpdateProDrawSettings(state.proDrawSettings.copy(symmetryMode = SymmetryMode.RADIAL, radialAxes = 6)))
-                        viewModel.handleIntent(EditorIntent.SetTool(ToolType.PENCIL))
-                    })
-                    if (isToolCompatibleWithLayer(ToolType.LASSO, selectedLayer)) {
-                        add(CommandPaletteAction("tool_lasso", "Lasso Selection (Freehand & Polygonal)", "Retouch", "L", Icons.Default.Polyline, "selection cutout mask polygon") { viewModel.handleIntent(EditorIntent.SetTool(ToolType.LASSO)) })
-                    }
-                    if (isToolCompatibleWithLayer(ToolType.DODGE, selectedLayer)) {
-                        add(CommandPaletteAction("tool_dodge", "Dodge Brush (Lighten Photo)", "Retouch", "", Icons.Default.BrightnessHigh, "brighten highlight") { viewModel.handleIntent(EditorIntent.SetTool(ToolType.DODGE)) })
-                    }
-                    if (isToolCompatibleWithLayer(ToolType.BURN, selectedLayer)) {
-                        add(CommandPaletteAction("tool_burn", "Burn Brush (Darken Photo)", "Retouch", "", Icons.Default.BrightnessLow, "darken shadow") { viewModel.handleIntent(EditorIntent.SetTool(ToolType.BURN)) })
-                    }
-                    if (isToolCompatibleWithLayer(ToolType.SMUDGE, selectedLayer)) {
-                        add(CommandPaletteAction("tool_smudge", "Smudge Brush (Blend Pigment)", "Retouch", "", Icons.Default.BlurOn, "smear blend") { viewModel.handleIntent(EditorIntent.SetTool(ToolType.SMUDGE)) })
-                    }
-                    if (isToolCompatibleWithLayer(ToolType.LIQUIFY, selectedLayer)) {
-                        add(CommandPaletteAction("tool_liquify", "Liquify Warp Brush", "Retouch", "", Icons.Default.Waves, "warp push bloat") { viewModel.handleIntent(EditorIntent.SetTool(ToolType.LIQUIFY)) })
-                    }
-                    if (isToolCompatibleWithLayer(ToolType.CLONE_STAMP, selectedLayer)) {
-                        add(CommandPaletteAction("tool_clone", "Clone / Heal Stamp", "Retouch", "", Icons.Default.Healing, "stamp heal") { viewModel.handleIntent(EditorIntent.SetTool(ToolType.CLONE_STAMP)) })
-                    }
-                    if (isToolCompatibleWithLayer(ToolType.MAGIC_WAND, selectedLayer)) {
-                        add(CommandPaletteAction("tool_wand", "Magic Wand Selection", "Retouch", "W", Icons.Default.AutoFixNormal) { viewModel.handleIntent(EditorIntent.SetTool(ToolType.MAGIC_WAND)) })
-                    }
-                    if (isToolCompatibleWithLayer(ToolType.ERASER, selectedLayer)) {
-                        add(CommandPaletteAction("tool_eraser", "Mask Eraser Brush", "Retouch", "E", Icons.Default.CleaningServices) { viewModel.handleIntent(EditorIntent.SetTool(ToolType.ERASER)) })
-                    }
-                    if (isToolCompatibleWithLayer(ToolType.SHAPE_BUILDER, selectedLayer)) {
-                        add(CommandPaletteAction("tool_shape_builder", "Shape Builder Tool", "Vector", "", Icons.Default.JoinInner) { viewModel.handleIntent(EditorIntent.SetTool(ToolType.SHAPE_BUILDER)) })
-                    }
-                    if (isToolCompatibleWithLayer(ToolType.WIDTH_TOOL, selectedLayer)) {
-                        add(CommandPaletteAction("tool_width", "Variable Stroke Width Tool", "Vector", "", Icons.Default.LineWeight) { viewModel.handleIntent(EditorIntent.SetTool(ToolType.WIDTH_TOOL)) })
-                    }
+        // MODALS (mutually exclusive via EditorModalSlot)
+        when (val activeModal = shell.activeModal) {
+            EditorModalSlot.ShapePicker -> {
+                ShapeSelectorPopover(
+                    onSelectDrawTool = { lt ->
+                        shell = shell.closeModal()
+                        val drawTool = when (lt) {
+                            LayerType.RECTANGLE -> ToolType.RECTANGLE
+                            LayerType.CIRCLE -> ToolType.CIRCLE
+                            LayerType.TRIANGLE -> ToolType.TRIANGLE
+                            LayerType.POLYGON -> ToolType.POLYGON
+                            LayerType.STAR -> ToolType.STAR
+                            LayerType.COG -> ToolType.COG
+                            LayerType.CLOUD -> ToolType.CLOUD
+                            LayerType.DONUT -> ToolType.DONUT
+                            LayerType.ARROW -> ToolType.ARROW
+                            LayerType.HEART -> ToolType.HEART
+                            LayerType.CALLOUT -> ToolType.CALLOUT
+                            LayerType.CROSS -> ToolType.CROSS
+                            LayerType.SHIELD -> ToolType.SHIELD
+                            LayerType.ISOMETRIC_CUBE -> ToolType.ISOMETRIC_CUBE
+                            else -> ToolType.RECTANGLE
+                        }
+                        viewModel.handleIntent(EditorIntent.SetTool(drawTool))
+                    },
+                    onDropCentered = { lt ->
+                        shell = shell.closeModal()
+                        viewModel.handleIntent(EditorIntent.AddLayer(lt))
+                        viewModel.handleIntent(EditorIntent.SetTool(ToolType.SELECT))
+                    },
+                    onDismiss = { shell = shell.closeModal() }
+                )
+            }
+            EditorModalSlot.InsertMedia -> {
+                InsertMediaDialog(
+                    onImportPhoto = {
+                        shell = shell.closeModal()
+                        imagePickerLauncher.launch(
+                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                        )
+                    },
+                    onLaunchVectorizer = {
+                        shell = shell.openModal(EditorModalSlot.Vectorizer)
+                    },
+                    onImportSvg = {
+                        shell = shell.closeModal()
+                        svgImportLauncher.launch(arrayOf("image/svg+xml", "text/xml", "*/*"))
+                    },
+                    onCaptureCamera = {
+                        shell = shell.closeModal()
+                        launchCameraCapture("LAYER")
+                    },
+                    onOpenVectorGenerators = {
+                        shell = shell.openModal(EditorModalSlot.VectorGenerators)
+                    },
+                    onDismiss = { shell = shell.closeModal() }
+                )
+            }
+            EditorModalSlot.VectorGenerators -> {
+                VectorGeneratorsDialog(
+                    artboardWidth = state.artboardWidth,
+                    artboardHeight = state.artboardHeight,
+                    defaultColor = selectedLayer?.fillColor ?: 0xFF11131D.toInt(),
+                    onInsertLayer = { layer ->
+                        shell = shell.closeModal()
+                        viewModel.handleIntent(EditorIntent.AddLayer(layer.type, layer))
+                        viewModel.handleIntent(EditorIntent.SetTool(ToolType.SELECT))
+                    },
+                    onDismiss = { shell = shell.closeModal() }
+                )
+            }
+            EditorModalSlot.CommandPalette -> {
+                val paletteActions = remember(
+                    state.selectedIds, state.clipboardCount, state.showRulers, state.wireframeMode,
+                    state.gridEnabled, state.snapEnabled, state.proDrawSettings.symmetryMode,
+                    state.perspectiveGridMode, state.beforeAfterSplitEnabled, selectedLayer?.type,
+                    state.layers.size, showMotionTimeline
+                ) {
+                    val selectedLayersList = state.layers.filter { it.id in state.selectedIds }
+                    val selText = selectedLayersList.firstOrNull { it.type == LayerType.TEXT }
+                    val selPathTarget = selectedLayersList.firstOrNull { it.type != LayerType.TEXT && it.type != LayerType.IMAGE && it.type != LayerType.GROUP && it.type != LayerType.ADJUSTMENT }
+                    fun toolHint(tool: ToolType) = (ToolCompatibilityMatrix.evaluateTool(tool, selectedLayer, state.layers) as? ToolCompatibilityResult.Dimmed)?.reason
+                    fun fxHint(key: String) = (ToolCompatibilityMatrix.evaluatePhotoFx(key, selectedLayer, state.layers) as? ToolCompatibilityResult.Dimmed)?.reason
+                    buildList {
+                        add(CommandPaletteAction("tool_select", "Select & Transform Tool", "Tools", "V", Icons.Rounded.PanToolAlt) { viewModel.handleIntent(EditorIntent.SetTool(ToolType.SELECT)) })
+                        add(CommandPaletteAction("studio_motion_timeline", "Keyframe Motion Timeline", "Animation", "", Icons.Rounded.Movie, "animate keyframe gif bezier timeline") {
+                            if (showMotionTimeline) {
+                                motionIsPlaying = false
+                                shell = shell.exitFocusMode()
+                            } else {
+                                shell = shell.enterFocusMode(CanvasFocusMode.MotionTimeline)
+                            }
+                        })
+                        add(CommandPaletteAction("studio_brand_kits", "Offline Brand Kits", "Studio", "", Icons.Rounded.Palette, "brand kit colors fonts swatch identity") {
+                            shell = shell.openModal(EditorModalSlot.BrandKits)
+                        })
+                        add(CommandPaletteAction("tool_pen", "Bezier Pen Tool", "Tools", "P", Icons.Rounded.Gesture) { viewModel.handleIntent(EditorIntent.SetTool(ToolType.PEN)) })
+                        add(CommandPaletteAction("tool_text", "Text Tool", "Tools", "T", Icons.Rounded.TextFields) { viewModel.handleIntent(EditorIntent.SetTool(ToolType.TEXT)) })
+                        add(CommandPaletteAction("tool_pencil", "Pro Draw / Textured Brushes", "Tools", "B", Icons.Rounded.Edit, "charcoal spray watercolor stylus") { viewModel.handleIntent(EditorIntent.SetTool(ToolType.PENCIL)) })
+                        add(CommandPaletteAction("tool_symmetry", "Symmetry & Mandala Draw (Radial 6x)", "Tools", "", Icons.Rounded.AutoAwesome, "mandala mirror kaleidoscope") {
+                            viewModel.handleIntent(EditorIntent.UpdateProDrawSettings(state.proDrawSettings.copy(symmetryMode = SymmetryMode.RADIAL, radialAxes = 6)))
+                            viewModel.handleIntent(EditorIntent.SetTool(ToolType.PENCIL))
+                        })
+                        add(CommandPaletteAction("tool_lasso", "Lasso Selection (Freehand & Polygonal)", "Retouch", "L", Icons.Rounded.Polyline, "selection cutout mask polygon", hintReason = toolHint(ToolType.LASSO)) { handleToolSelection(ToolType.LASSO) })
+                        add(CommandPaletteAction("tool_dodge", "Dodge Brush (Lighten Photo)", "Retouch", "", Icons.Rounded.BrightnessHigh, "brighten highlight", hintReason = toolHint(ToolType.DODGE)) { handleToolSelection(ToolType.DODGE) })
+                        add(CommandPaletteAction("tool_burn", "Burn Brush (Darken Photo)", "Retouch", "", Icons.Rounded.BrightnessLow, "darken shadow", hintReason = toolHint(ToolType.BURN)) { handleToolSelection(ToolType.BURN) })
+                        add(CommandPaletteAction("tool_smudge", "Smudge Brush (Blend Pigment)", "Retouch", "", Icons.Rounded.BlurOn, "smear blend", hintReason = toolHint(ToolType.SMUDGE)) { handleToolSelection(ToolType.SMUDGE) })
+                        add(CommandPaletteAction("tool_liquify", "Liquify Warp Brush", "Retouch", "", Icons.Rounded.Waves, "warp push bloat", hintReason = toolHint(ToolType.LIQUIFY)) { handleToolSelection(ToolType.LIQUIFY) })
+                        add(CommandPaletteAction("tool_clone", "Clone / Heal Stamp", "Retouch", "", Icons.Rounded.Healing, "stamp heal", hintReason = toolHint(ToolType.CLONE_STAMP)) { handleToolSelection(ToolType.CLONE_STAMP) })
+                        add(CommandPaletteAction("tool_wand", "Magic Wand Selection", "Retouch", "W", Icons.Rounded.AutoFixNormal, hintReason = toolHint(ToolType.MAGIC_WAND)) { handleToolSelection(ToolType.MAGIC_WAND) })
+                        add(CommandPaletteAction("snapseed_swipe_tune", "Swipe Tune (Vertical/Horizontal Gesture)", "Photo FX", "", Icons.Rounded.Swipe, "snapseed brightness contrast structure hdr glow drama", hintReason = fxHint("SWIPE_TUNE")) { handleOpenPhotoFx("SWIPE_TUNE") })
+                        add(CommandPaletteAction("snapseed_selective", "Selective Control Points (U-Point)", "Photo FX", "", Icons.Rounded.TouchApp, "snapseed local pin adjustment", hintReason = fxHint("SELECTIVE")) { handleOpenPhotoFx("SELECTIVE") })
+                        add(CommandPaletteAction("snapseed_atmosphere", "Atmosphere (Structure, HDR Scape, Glow, Drama)", "Photo FX", "", Icons.Rounded.AutoAwesome, "snapseed clarity detail tone", hintReason = fxHint("ATMOSPHERE")) { handleOpenPhotoFx("ATMOSPHERE") })
+                        add(CommandPaletteAction("snapseed_lens_blur", "Lens Blur & Tilt-Shift", "Photo FX", "", Icons.Rounded.FilterTiltShift, "snapseed bokeh focus blur", hintReason = fxHint("LENS_BLUR")) { handleOpenPhotoFx("LENS_BLUR") })
+                        add(CommandPaletteAction("snapseed_expand", "Expand Canvas (Mirror / Edge Fade / Matte)", "Photo FX", "", Icons.Rounded.OpenInFull, "snapseed outpaint extend border", hintReason = fxHint("EXPAND")) { handleOpenPhotoFx("EXPAND") })
+                        add(CommandPaletteAction("snapseed_double_exp", "Double Exposure (Blend 2nd Photo)", "Photo FX", "", Icons.Rounded.FilterBAndW, "snapseed overlay screen multiply", hintReason = fxHint("DOUBLE_EXP")) { handleOpenPhotoFx("DOUBLE_EXP") })
+                        add(CommandPaletteAction("snapseed_frames", "Photo Frames (Polaroid, Film, Gallery, Grunge)", "Photo FX", "", Icons.Rounded.FilterFrames, "snapseed border caption matte", hintReason = fxHint("FRAMES")) { handleOpenPhotoFx("FRAMES") })
+                        add(CommandPaletteAction("snapseed_custom_looks_qr", "Custom Looks & Offline QR Sharing", "Photo FX", "", Icons.Rounded.QrCode2, "snapseed preset qr share pvl1") {
+                            shell = shell.openModal(EditorModalSlot.CustomLooksQr)
+                        })
+                    add(CommandPaletteAction("tool_eraser", "Mask Eraser Brush", "Retouch", "E", Icons.Rounded.CleaningServices, hintReason = toolHint(ToolType.ERASER)) { handleToolSelection(ToolType.ERASER) })
+                    add(CommandPaletteAction("tool_shape_builder", "Shape Builder Tool", "Vector", "", Icons.Rounded.JoinInner, hintReason = toolHint(ToolType.SHAPE_BUILDER)) { handleToolSelection(ToolType.SHAPE_BUILDER) })
+                    add(CommandPaletteAction("tool_width", "Variable Stroke Width Tool", "Vector", "", Icons.Rounded.LineWeight, hintReason = toolHint(ToolType.WIDTH_TOOL)) { handleToolSelection(ToolType.WIDTH_TOOL) })
                     if (selectedLayer != null && selectedLayer.type != LayerType.IMAGE && selectedLayer.type != LayerType.GROUP && selectedLayer.type != LayerType.ADJUSTMENT) {
-                        add(CommandPaletteAction("vec_offset_path", "Offset Path (+12px Expand)", "Vector", "", Icons.Default.ControlCamera, "expand inset outline sticker") {
+                        add(CommandPaletteAction("vec_offset_path", "Offset Path (+12px Expand)", "Vector", "", Icons.Rounded.ControlCamera, "expand inset outline sticker") {
                             viewModel.handleIntent(EditorIntent.ApplyOffsetPath(12f, selectedLayer.strokeJoin, keepOriginal = true))
                         })
                     }
                     if (selectedLayer != null && selectedLayer.type != LayerType.TEXT && selectedLayer.type != LayerType.IMAGE && selectedLayer.type != LayerType.GROUP && selectedLayer.type != LayerType.ADJUSTMENT) {
-                        add(CommandPaletteAction("vec_outline_stroke", "Outline Stroke to Editable Path", "Vector", "", Icons.Default.Gesture, "expand stroke convert") {
+                        add(CommandPaletteAction("vec_outline_stroke", "Outline Stroke to Editable Path", "Vector", "", Icons.Rounded.Gesture, "expand stroke convert") {
                             viewModel.handleIntent(EditorIntent.OutlineSelectedStroke)
                         })
                     }
                     if (state.selectedIds.size >= 2) {
-                        add(CommandPaletteAction("vec_blend_morph", "Vector Blend / Morph Between Selected (6 steps)", "Vector", "", Icons.Default.AutoAwesome, "interpolate tween shape color") {
+                        add(CommandPaletteAction("vec_blend_morph", "Vector Blend / Morph Between Selected (6 steps)", "Vector", "", Icons.Rounded.AutoAwesome, "interpolate tween shape color") {
                             viewModel.handleIntent(EditorIntent.GenerateBlendBetweenSelected(steps = 6, curvedSpine = false))
                         })
-                        add(CommandPaletteAction("vec_live_bool_unite", "Live Pathfinder Group: Unite", "Vector", "", Icons.Default.JoinInner, "boolean compound non-destructive union") {
+                        add(CommandPaletteAction("vec_live_bool_unite", "Live Pathfinder Group: Unite", "Vector", "", Icons.Rounded.JoinInner, "boolean compound non-destructive union") {
                             viewModel.handleIntent(EditorIntent.CreateOrUpdateLiveBooleanGroup(LiveBooleanOperation.UNION))
                         })
-                        add(CommandPaletteAction("vec_live_bool_subtract", "Live Pathfinder Group: Minus Front", "Vector", "", Icons.Default.JoinInner, "boolean compound non-destructive subtract") {
+                        add(CommandPaletteAction("vec_live_bool_subtract", "Live Pathfinder Group: Minus Front", "Vector", "", Icons.Rounded.JoinInner, "boolean compound non-destructive subtract") {
                             viewModel.handleIntent(EditorIntent.CreateOrUpdateLiveBooleanGroup(LiveBooleanOperation.SUBTRACT))
                         })
                     }
                     if (selectedLayer != null && selectedLayer.type != LayerType.TEXT && selectedLayer.type != LayerType.IMAGE && selectedLayer.type != LayerType.ADJUSTMENT) {
-                        add(CommandPaletteAction("vec_expand_to_path", "Expand / Bake Appearance to Editable Bezier Path", "Vector", "", Icons.Default.Timeline, "bake expand appearance boolean warp puppet envelope brush path nodes") {
+                        add(CommandPaletteAction("vec_expand_to_path", "Expand / Bake Appearance to Editable Bezier Path", "Vector", "", Icons.Rounded.Timeline, "bake expand appearance boolean warp puppet envelope brush path nodes") {
                             viewModel.handleIntent(EditorIntent.ExpandToEditablePath(selectedLayer.id))
                         })
                     }
                     if (selectedLayer != null && !selectedLayer.isGroup && selectedLayer.type != LayerType.ADJUSTMENT) {
-                        add(CommandPaletteAction("aspect_lock_toggle", if (selectedLayer.aspectLocked) "Unlock Aspect Ratio (Free Resize)" else "Lock Aspect Ratio (Proportional)", "Transform", "", if (selectedLayer.aspectLocked) Icons.Default.LinkOff else Icons.Default.Link, "aspect ratio lock unlock proportional stretch") {
+                        add(CommandPaletteAction("aspect_lock_toggle", if (selectedLayer.aspectLocked) "Unlock Aspect Ratio (Free Resize)" else "Lock Aspect Ratio (Proportional)", "Transform", "", if (selectedLayer.aspectLocked) Icons.Rounded.LinkOff else Icons.Rounded.Link, "aspect ratio lock unlock proportional stretch") {
                             viewModel.handleIntent(EditorIntent.ToggleAspectLockSelected)
                         })
-                        add(CommandPaletteAction("warp_puppet_rig", if (state.puppetWarpEditMode) "Exit Puppet Warp Pin Rig" else "Live On-Canvas Puppet Warp Pin Rig", "Warp", "", Icons.Default.PushPin, "deform mesh pin rig") {
+                        add(CommandPaletteAction("warp_puppet_rig", if (state.puppetWarpEditMode) "Exit Puppet Warp Pin Rig" else "Live On-Canvas Puppet Warp Pin Rig", "Warp", "", Icons.Rounded.PushPin, "deform mesh pin rig") {
                             viewModel.handleIntent(EditorIntent.SetPuppetWarpEditMode(!state.puppetWarpEditMode))
                         })
-                        add(CommandPaletteAction("warp_perspective_4pin", if (state.perspectiveEditMode) "Exit 4-Corner Perspective Pin" else "4-Corner Perspective Pin", "Warp", "", Icons.Default.Transform, "quad perspective billboard screen") {
+                        add(CommandPaletteAction("warp_perspective_4pin", if (state.perspectiveEditMode) "Exit 4-Corner Perspective Pin" else "4-Corner Perspective Pin", "Warp", "", Icons.Rounded.Transform, "quad perspective billboard screen") {
                             viewModel.handleIntent(EditorIntent.SetPerspectiveEditMode(!state.perspectiveEditMode))
                         })
-                        add(CommandPaletteAction("style_freeform_grad", if (state.freeformGradientEditMode) "Exit Freeform Gradient Pins" else "Live Freeform Multi-Point Color Gradient Pins", "Style & 3D", "", Icons.Default.Grain, "mesh diffusion multi point color pins") {
+                        add(CommandPaletteAction("style_freeform_grad", if (state.freeformGradientEditMode) "Exit Freeform Gradient Pins" else "Live Freeform Multi-Point Color Gradient Pins", "Style & 3D", "", Icons.Rounded.Grain, "mesh diffusion multi point color pins") {
                             viewModel.handleIntent(EditorIntent.SetFreeformGradientEditMode(!state.freeformGradientEditMode))
                         })
-                        add(CommandPaletteAction("weave_intertwine_tap", "Live Intertwine: Tap Overlap Weave Mode", "Vector", "", Icons.Default.AllInclusive, "overlap over under weave intertwine") {
+                        add(CommandPaletteAction("weave_intertwine_tap", "Live Intertwine: Tap Overlap Weave Mode", "Vector", "", Icons.Rounded.AllInclusive, "overlap over under weave intertwine") {
                             viewModel.handleIntent(EditorIntent.SetIntertwineInputMode(if (state.intertwineInputMode == IntertwineInputMode.TAP_ZONE) IntertwineInputMode.OFF else IntertwineInputMode.TAP_ZONE))
                         })
-                        add(CommandPaletteAction("weave_intertwine_lasso", "Live Intertwine: Freehand Lasso Weave Mode", "Vector", "", Icons.Default.AllInclusive, "overlap over under lasso weave intertwine") {
+                        add(CommandPaletteAction("weave_intertwine_lasso", "Live Intertwine: Freehand Lasso Weave Mode", "Vector", "", Icons.Rounded.AllInclusive, "overlap over under lasso weave intertwine") {
                             viewModel.handleIntent(EditorIntent.SetIntertwineInputMode(if (state.intertwineInputMode == IntertwineInputMode.FREEHAND_LASSO) IntertwineInputMode.OFF else IntertwineInputMode.FREEHAND_LASSO))
                         })
                         if (selectedLayer.supportsTrue3D) {
-                            add(CommandPaletteAction("style_3d_trackball", if (state.gizmo3DActive) "Hide On-Canvas 3D Trackball Gizmo" else "Show On-Canvas 3D Trackball Gizmo", "Style & 3D", "", Icons.Default.ViewInAr, "3d trackball gizmo orbit xyz 360") {
+                            add(CommandPaletteAction("style_3d_trackball", if (state.gizmo3DActive) "Hide On-Canvas 3D Trackball Gizmo" else "Show On-Canvas 3D Trackball Gizmo", "Style & 3D", "", Icons.Rounded.ViewInAr, "3d trackball gizmo orbit xyz 360") {
                                 if (!selectedLayer.is3DEnabled) {
                                     viewModel.handleIntent(EditorIntent.UpdateLayer(selectedLayer.copy(is3DEnabled = true)))
                                 }
                                 viewModel.handleIntent(EditorIntent.SetGizmo3DActive(!state.gizmo3DActive))
                             })
-                            add(CommandPaletteAction("style_3d_revolve", "True 3D 360° Lathe Revolve & Brushed Gold", "Style & 3D", "", Icons.Default.ViewInAr, "3d revolve lathe gold metallic") {
+                            add(CommandPaletteAction("style_3d_revolve", "True 3D 360° Lathe Revolve & Brushed Gold", "Style & 3D", "", Icons.Rounded.ViewInAr, "3d revolve lathe gold metallic") {
                                 viewModel.handleIntent(
                                     EditorIntent.UpdateLayer(
                                         selectedLayer.copy(is3DEnabled = true).updateProStyle {
@@ -2775,7 +2669,7 @@ fun EditorScreen(
                                 )
                                 viewModel.handleIntent(EditorIntent.SetGizmo3DActive(true))
                             })
-                            add(CommandPaletteAction("style_3d_inflate", "True 3D Balloon Inflate (SDF Volumetric)", "Style & 3D", "", Icons.Default.ViewInAr, "3d balloon inflate dome puffy") {
+                            add(CommandPaletteAction("style_3d_inflate", "True 3D Balloon Inflate (SDF Volumetric)", "Style & 3D", "", Icons.Rounded.ViewInAr, "3d balloon inflate dome puffy") {
                                 viewModel.handleIntent(
                                     EditorIntent.UpdateLayer(
                                         selectedLayer.copy(is3DEnabled = true).updateProStyle {
@@ -2786,7 +2680,7 @@ fun EditorScreen(
                                 viewModel.handleIntent(EditorIntent.SetGizmo3DActive(true))
                             })
                         }
-                        add(CommandPaletteAction("style_vector_brush", "Illustrator Vector Pattern Brush (Laurel Leaf)", "Vector", "", Icons.Default.Brush, "scatter pattern art brush along path") {
+                        add(CommandPaletteAction("style_vector_brush", "Illustrator Vector Pattern Brush (Laurel Leaf)", "Vector", "", Icons.Rounded.Brush, "scatter pattern art brush along path") {
                             val nextStrokeW = if (selectedLayer.strokeWidth <= 0f) 10f else selectedLayer.strokeWidth
                             viewModel.handleIntent(
                                 EditorIntent.UpdateLayer(
@@ -2798,7 +2692,7 @@ fun EditorScreen(
                         })
                     }
                     if (selectedLayer?.type == LayerType.IMAGE) {
-                        add(CommandPaletteAction("img_multi_trace", "Multi-Color Image Trace to Editable Vectors (6 Colors)", "Vector", "", Icons.Default.AutoFixHigh, "bitmap raster vectorize image trace") {
+                        add(CommandPaletteAction("img_multi_trace", "Multi-Color Image Trace to Editable Vectors (6 Colors)", "Vector", "", Icons.Rounded.AutoFixHigh, "bitmap raster vectorize image trace") {
                             viewModel.handleIntent(
                                 EditorIntent.TraceImageLayerToVector(
                                     layerId = selectedLayer.id,
@@ -2811,106 +2705,200 @@ fun EditorScreen(
                         })
                     }
                     if (selText != null && selPathTarget != null) {
-                        add(CommandPaletteAction("text_attach_path", "Attach Text to Selected Path", "Typography", "", Icons.Default.TextFields, "curve wrap type on path") {
+                        add(CommandPaletteAction("text_attach_path", "Attach Text to Selected Path", "Typography", "", Icons.Rounded.TextFields, "curve wrap type on path") {
                             viewModel.handleIntent(EditorIntent.AttachTextToPath(selText.id, selPathTarget.id))
                         })
                     }
-                    add(CommandPaletteAction("gen_qr_callout", "Generate QR Code or Vector Callout", "Generators", "", Icons.Default.QrCode2, "arrow bubble badge") { showVectorGenerators = true })
-                    add(CommandPaletteAction("gen_vectorizer", "Trace Photo to Vector (Vectorizer)", "Generators", "", Icons.Default.AutoFixHigh) { showInEditorVectorizer = true })
-                    add(CommandPaletteAction("import_font", "Import Custom .TTF / .OTF Font", "Typography", "", Icons.Default.FontDownload, "typeface ttf otf") {
+                    add(CommandPaletteAction("gen_qr_callout", "Generate QR Code or Vector Callout", "Generators", "", Icons.Rounded.QrCode2, "arrow bubble badge") { shell = shell.openModal(EditorModalSlot.VectorGenerators) })
+                    add(CommandPaletteAction("gen_vectorizer", "Trace Photo to Vector (Vectorizer)", "Generators", "", Icons.Rounded.AutoFixHigh) { shell = shell.openModal(EditorModalSlot.Vectorizer) })
+                    add(CommandPaletteAction("import_font", "Import Custom .TTF / .OTF Font", "Typography", "", Icons.Rounded.FontDownload, "typeface ttf otf") {
                         singleFontPickerLauncher.launch(arrayOf("font/ttf", "font/otf", "application/octet-stream", "*/*"))
                     })
                     if (selectedLayer?.type == LayerType.TEXT) {
-                        add(CommandPaletteAction("text_to_outlines", "Convert Text to Editable Vector Outlines", "Typography", "", Icons.Default.Polyline, "expand vectorize glyph") {
+                        add(CommandPaletteAction("text_to_outlines", "Convert Text to Editable Vector Outlines", "Typography", "", Icons.Rounded.Polyline, "expand vectorize glyph") {
                             viewModel.handleIntent(EditorIntent.ConvertTextToOutlines(selectedLayer.id))
                         })
                     }
-                    add(CommandPaletteAction("edit_undo", "Undo Last Action", "Edit", "Ctrl+Z", Icons.AutoMirrored.Filled.Undo) { viewModel.handleIntent(EditorIntent.Undo) })
-                    add(CommandPaletteAction("edit_redo", "Redo Action", "Edit", "Ctrl+Shift+Z", Icons.AutoMirrored.Filled.Redo) { viewModel.handleIntent(EditorIntent.Redo) })
+                    add(CommandPaletteAction("edit_undo", "Undo Last Action", "Edit", "Ctrl+Z", Icons.AutoMirrored.Rounded.Undo) { viewModel.handleIntent(EditorIntent.Undo) })
+                    add(CommandPaletteAction("edit_redo", "Redo Action", "Edit", "Ctrl+Shift+Z", Icons.AutoMirrored.Rounded.Redo) { viewModel.handleIntent(EditorIntent.Redo) })
                     if (state.selectedIds.isNotEmpty()) {
-                        add(CommandPaletteAction("edit_duplicate", "Duplicate Selection", "Edit", "Ctrl+D", Icons.Default.ControlPointDuplicate) { viewModel.handleIntent(EditorIntent.DuplicateSelected) })
-                        add(CommandPaletteAction("edit_copy", "Copy Selection", "Edit", "Ctrl+C", Icons.Default.ContentCopy) { viewModel.handleIntent(EditorIntent.CopySelected) })
-                        add(CommandPaletteAction("edit_delete", "Delete Selection", "Edit", "Del", Icons.Default.Delete) { viewModel.handleIntent(EditorIntent.DeleteSelected) })
+                        add(CommandPaletteAction("edit_duplicate", "Duplicate Selection", "Edit", "Ctrl+D", Icons.Rounded.ControlPointDuplicate) { viewModel.handleIntent(EditorIntent.DuplicateSelected) })
+                        add(CommandPaletteAction("edit_copy", "Copy Selection", "Edit", "Ctrl+C", Icons.Rounded.ContentCopy) { viewModel.handleIntent(EditorIntent.CopySelected) })
+                        add(CommandPaletteAction("edit_delete", "Delete Selection", "Edit", "Del", Icons.Rounded.Delete) { viewModel.handleIntent(EditorIntent.DeleteSelected) })
                     }
                     if (state.clipboardCount > 0) {
-                        add(CommandPaletteAction("edit_paste", "Paste from Clipboard", "Edit", "Ctrl+V", Icons.Default.ContentPaste) { viewModel.handleIntent(EditorIntent.PasteSelected) })
+                        add(CommandPaletteAction("edit_paste", "Paste from Clipboard", "Edit", "Ctrl+V", Icons.Rounded.ContentPaste) { viewModel.handleIntent(EditorIntent.PasteSelected) })
                     }
                     if (state.selectedIds.size >= 2) {
-                        add(CommandPaletteAction("arrange_group", "Group Selected Layers", "Arrange", "Ctrl+G", Icons.Default.Folder) { viewModel.handleIntent(EditorIntent.GroupSelected) })
+                        add(CommandPaletteAction("arrange_group", "Group Selected Layers", "Arrange", "Ctrl+G", Icons.Rounded.Folder) { viewModel.handleIntent(EditorIntent.GroupSelected) })
                     }
-                    add(CommandPaletteAction("view_before_after", if (state.beforeAfterSplitEnabled) "Exit Before / After Split Wipe" else "Before / After Split Wipe", "View", "", Icons.Default.Compare, "compare grading original") { viewModel.handleIntent(EditorIntent.ToggleBeforeAfterSplit) })
-                    add(CommandPaletteAction("view_iso_grid", "Isometric 30° Grid & Snap", "View", "", Icons.Default.GridOn, "isometric architecture cube") { viewModel.handleIntent(EditorIntent.SetPerspectiveGridMode(if (state.perspectiveGridMode == PerspectiveGridMode.ISOMETRIC_30) PerspectiveGridMode.NONE else PerspectiveGridMode.ISOMETRIC_30)) })
-                    add(CommandPaletteAction("view_1pt_grid", "1-Point Perspective Grid & Snap", "View", "", Icons.Default.GridOn, "vanishing point horizon") { viewModel.handleIntent(EditorIntent.SetPerspectiveGridMode(if (state.perspectiveGridMode == PerspectiveGridMode.PERSPECTIVE_1PT) PerspectiveGridMode.NONE else PerspectiveGridMode.PERSPECTIVE_1PT)) })
-                    add(CommandPaletteAction("view_2pt_grid", "2-Point Perspective Grid & Snap", "View", "", Icons.Default.GridOn, "vanishing point architecture") { viewModel.handleIntent(EditorIntent.SetPerspectiveGridMode(if (state.perspectiveGridMode == PerspectiveGridMode.PERSPECTIVE_2PT) PerspectiveGridMode.NONE else PerspectiveGridMode.PERSPECTIVE_2PT)) })
-                    add(CommandPaletteAction("view_fit", "Fit Artboard to Screen", "View", "", Icons.Default.FitScreen) { viewModel.handleIntent(EditorIntent.RequestFitArtboard) })
-                    add(CommandPaletteAction("view_rulers", if (state.showRulers) "Hide Rulers & Guides" else "Show Rulers & Guides", "View", "", Icons.Default.Straighten) { viewModel.handleIntent(EditorIntent.ToggleRulers) })
-                    add(CommandPaletteAction("view_wireframe", if (state.wireframeMode) "Exit Wireframe Outline Mode" else "Enter Wireframe Outline Mode", "View", "", Icons.Default.BorderClear) { viewModel.handleIntent(EditorIntent.ToggleWireframeMode) })
-                    add(CommandPaletteAction("view_grid", if (state.gridEnabled) "Hide Alignment Grid" else "Show Alignment Grid", "View", "", Icons.Default.Grid4x4) { viewModel.handleIntent(EditorIntent.ToggleGrid) })
-                    add(CommandPaletteAction("view_artboards", "Toggle Multi-Artboard Strip", "View", "", Icons.Default.ViewCarousel) { viewModel.handleIntent(EditorIntent.ToggleArtboardStrip) })
-                    add(CommandPaletteAction("studio_custom_brush", "Open Custom Brush Studio (PNG Stamps, Taper & Presets)", "Vector", "", Icons.Default.Brush, "custom brush stamp png taper scatter jitter") { showCustomBrushStudio = true })
-                    add(CommandPaletteAction("studio_pattern_maker", "Open Seamless Pattern Maker (Grid, Brick, Half-Drop, Hex)", "Vector", "", Icons.Default.AutoAwesomeMosaic, "pattern seamless tile brick half drop hex wallpaper") { showPatternMaker = true })
-                    add(CommandPaletteAction("export_studio", "Open Export Studio (PNG, WebP, GIF, ZIP, SVG, PDF)", "Export", "", Icons.Default.IosShare, "gif zip multiscale batch") { viewModel.handleIntent(EditorIntent.ShowExport(true)) })
+                    add(CommandPaletteAction("view_before_after", if (state.beforeAfterSplitEnabled) "Exit Before / After Split Wipe" else "Before / After Split Wipe", "View", "", Icons.Rounded.Compare, "compare grading original") { viewModel.handleIntent(EditorIntent.ToggleBeforeAfterSplit) })
+                    add(CommandPaletteAction("view_iso_grid", "Isometric 30° Grid & Snap", "View", "", Icons.Rounded.GridOn, "isometric architecture cube") { viewModel.handleIntent(EditorIntent.SetPerspectiveGridMode(if (state.perspectiveGridMode == PerspectiveGridMode.ISOMETRIC_30) PerspectiveGridMode.NONE else PerspectiveGridMode.ISOMETRIC_30)) })
+                    add(CommandPaletteAction("view_1pt_grid", "1-Point Perspective Grid & Snap", "View", "", Icons.Rounded.GridOn, "vanishing point horizon") { viewModel.handleIntent(EditorIntent.SetPerspectiveGridMode(if (state.perspectiveGridMode == PerspectiveGridMode.PERSPECTIVE_1PT) PerspectiveGridMode.NONE else PerspectiveGridMode.PERSPECTIVE_1PT)) })
+                    add(CommandPaletteAction("view_2pt_grid", "2-Point Perspective Grid & Snap", "View", "", Icons.Rounded.GridOn, "vanishing point architecture") { viewModel.handleIntent(EditorIntent.SetPerspectiveGridMode(if (state.perspectiveGridMode == PerspectiveGridMode.PERSPECTIVE_2PT) PerspectiveGridMode.NONE else PerspectiveGridMode.PERSPECTIVE_2PT)) })
+                    add(CommandPaletteAction("view_fit", "Fit Artboard to Screen", "View", "", Icons.Rounded.FitScreen) { viewModel.handleIntent(EditorIntent.RequestFitArtboard) })
+                    add(CommandPaletteAction("view_rulers", if (state.showRulers) "Hide Rulers & Guides" else "Show Rulers & Guides", "View", "", Icons.Rounded.Straighten) { viewModel.handleIntent(EditorIntent.ToggleRulers) })
+                    add(CommandPaletteAction("view_wireframe", if (state.wireframeMode) "Exit Wireframe Outline Mode" else "Enter Wireframe Outline Mode", "View", "", Icons.Rounded.BorderClear) { viewModel.handleIntent(EditorIntent.ToggleWireframeMode) })
+                    add(CommandPaletteAction("view_grid", if (state.gridEnabled) "Hide Alignment Grid" else "Show Alignment Grid", "View", "", Icons.Rounded.Grid4x4) { viewModel.handleIntent(EditorIntent.ToggleGrid) })
+                    add(CommandPaletteAction("view_artboards", "Toggle Multi-Artboard Strip", "View", "", Icons.Rounded.ViewCarousel) { viewModel.handleIntent(EditorIntent.ToggleArtboardStrip) })
+                    add(CommandPaletteAction("studio_custom_brush", "Open Custom Brush Studio (PNG Stamps, Taper & Presets)", "Vector", "", Icons.Rounded.Brush, "custom brush stamp png taper scatter jitter") { shell = shell.openModal(EditorModalSlot.CustomBrushStudio) })
+                    add(CommandPaletteAction("studio_pattern_maker", "Open Seamless Pattern Maker (Grid, Brick, Half-Drop, Hex)", "Vector", "", Icons.Rounded.AutoAwesomeMosaic, "pattern seamless tile brick half drop hex wallpaper") { shell = shell.openModal(EditorModalSlot.PatternMaker) })
+                    add(CommandPaletteAction("export_studio", "Open Export Studio (PNG, WebP, GIF, ZIP, SVG, PDF)", "Export", "", Icons.Rounded.IosShare, "gif zip multiscale batch") { viewModel.handleIntent(EditorIntent.ShowExport(true)) })
                 }
             }
             CommandPaletteDialog(
                 actions = paletteActions,
-                onDismiss = { showCommandPalette = false }
+                onDismiss = { shell = shell.closeModal() }
             )
-        }
-
-        if (showCustomBrushStudio) {
-            CustomBrushStudioSheet(
-                presets = state.customBrushes,
-                activeBrushId = state.activeCustomBrushId,
-                selectedLayer = selectedLayer,
-                onSavePreset = { preset -> viewModel.handleIntent(EditorIntent.SaveCustomBrush(preset)) },
-                onDeletePreset = { id -> viewModel.handleIntent(EditorIntent.DeleteCustomBrush(id)) },
-                onApplyToSelected = { preset -> viewModel.handleIntent(EditorIntent.ApplyCustomBrushToSelected(preset)) },
-                onDrawWithBrush = { preset ->
-                    viewModel.handleIntent(EditorIntent.SetActiveCustomBrush(preset.id, switchToPencil = true))
-                },
-                onImportBrushPack = { raw -> viewModel.importCustomBrushPackJson(raw) },
-                onDismiss = { showCustomBrushStudio = false }
-            )
-        }
-
-        if (showPatternMaker) {
-            val selectedLayersList = remember(state.layers, state.selectedIds) {
-                state.layers.filter { it.id in state.selectedIds }
             }
-            PatternMakerSheet(
-                presets = state.customPatterns,
-                selectedLayers = selectedLayersList,
-                onSavePattern = { preset -> viewModel.handleIntent(EditorIntent.SaveCustomPattern(preset)) },
-                onDeletePattern = { id -> viewModel.handleIntent(EditorIntent.DeleteCustomPattern(id)) },
-                onApplyAsLayerFill = { preset -> viewModel.handleIntent(EditorIntent.ApplyCustomPatternToSelected(preset)) },
-                onApplyToCanvas = { preset -> viewModel.handleIntent(EditorIntent.ApplyCustomPatternToCanvas(preset)) },
-                onClearFillFromSelected = { viewModel.handleIntent(EditorIntent.ClearCustomPatternFromSelected) },
-                onImportPatternPack = { raw -> viewModel.importCustomPatternPackJson(raw) },
-                onDismiss = { showPatternMaker = false }
-            )
-        }
-
-        if (showInEditorVectorizer) {
-            VectorizerDialog(
-                onCreateProjectWithLayers = { _, w, h, tracedLayers ->
-                    showInEditorVectorizer = false
-                    viewModel.handleIntent(EditorIntent.InsertLayers(tracedLayers, w, h))
-                    Toast.makeText(context, "Inserted ${tracedLayers.size} traced vector layers", Toast.LENGTH_SHORT).show()
-                },
-                onDismiss = { showInEditorVectorizer = false }
-            )
-        }
-
-        editingTextLayer?.let { textLayer ->
-            QuickTextEditDialog(
-                layer = textLayer,
-                onApply = { updated ->
-                    viewModel.handleIntent(EditorIntent.UpdateLayer(updated, saveUndo = true))
-                    editingTextLayer = null
-                },
-                onDismiss = { editingTextLayer = null }
-            )
+            EditorModalSlot.CustomBrushStudio -> {
+                CustomBrushStudioSheet(
+                    presets = state.customBrushes,
+                    activeBrushId = state.activeCustomBrushId,
+                    selectedLayer = selectedLayer,
+                    onSavePreset = { preset -> viewModel.handleIntent(EditorIntent.SaveCustomBrush(preset)) },
+                    onDeletePreset = { id -> viewModel.handleIntent(EditorIntent.DeleteCustomBrush(id)) },
+                    onApplyToSelected = { preset -> viewModel.handleIntent(EditorIntent.ApplyCustomBrushToSelected(preset)) },
+                    onDrawWithBrush = { preset ->
+                        viewModel.handleIntent(EditorIntent.SetActiveCustomBrush(preset.id, switchToPencil = true))
+                    },
+                    onImportBrushPack = { raw -> viewModel.importCustomBrushPackJson(raw) },
+                    onDismiss = { shell = shell.closeModal() }
+                )
+            }
+            EditorModalSlot.PatternMaker -> {
+                val selectedLayersList = remember(state.layers, state.selectedIds) {
+                    state.layers.filter { it.id in state.selectedIds }
+                }
+                PatternMakerSheet(
+                    presets = state.customPatterns,
+                    selectedLayers = selectedLayersList,
+                    onSavePattern = { preset -> viewModel.handleIntent(EditorIntent.SaveCustomPattern(preset)) },
+                    onDeletePattern = { id -> viewModel.handleIntent(EditorIntent.DeleteCustomPattern(id)) },
+                    onApplyAsLayerFill = { preset -> viewModel.handleIntent(EditorIntent.ApplyCustomPatternToSelected(preset)) },
+                    onApplyToCanvas = { preset -> viewModel.handleIntent(EditorIntent.ApplyCustomPatternToCanvas(preset)) },
+                    onClearFillFromSelected = { viewModel.handleIntent(EditorIntent.ClearCustomPatternFromSelected) },
+                    onImportPatternPack = { raw -> viewModel.importCustomPatternPackJson(raw) },
+                    onDismiss = { shell = shell.closeModal() }
+                )
+            }
+            EditorModalSlot.Vectorizer -> {
+                VectorizerDialog(
+                    onCreateProjectWithLayers = { _, w, h, tracedLayers ->
+                        shell = shell.closeModal()
+                        viewModel.handleIntent(EditorIntent.InsertLayers(tracedLayers, w, h))
+                        Toast.makeText(context, "Inserted ${tracedLayers.size} traced vector layers", Toast.LENGTH_SHORT).show()
+                    },
+                    onDismiss = { shell = shell.closeModal() }
+                )
+            }
+            is EditorModalSlot.QuickTextEdit -> {
+                QuickTextEditDialog(
+                    layer = activeModal.layer,
+                    onApply = { updated ->
+                        viewModel.handleIntent(EditorIntent.UpdateLayer(updated, saveUndo = true))
+                        shell = shell.closeModal()
+                    },
+                    onDismiss = { shell = shell.closeModal() }
+                )
+            }
+            EditorModalSlot.CustomLooksQr -> {
+                SnapseedCustomLookDialog(
+                    activeLayer = selectedLayer,
+                    savedLooks = state.savedCustomLooks,
+                    onSaveLook = { name -> viewModel.handleIntent(EditorIntent.SaveCustomLook(name)) },
+                    onApplyLook = { look -> viewModel.handleIntent(EditorIntent.ApplyCustomLook(look)) },
+                    onDeleteLook = { id -> viewModel.handleIntent(EditorIntent.DeleteCustomLook(id)) },
+                    onImportPayload = { raw ->
+                        val valid = com.example.data.model.SavedCustomLook.decodeFromQrPayload(raw) != null
+                        if (valid) viewModel.handleIntent(EditorIntent.ImportCustomLookPayload(raw))
+                        valid
+                    },
+                    onDismiss = { shell = shell.closeModal() }
+                )
+            }
+            EditorModalSlot.HistoryTimeline -> {
+                VisualHistorySheet(
+                    entries = state.historyEntries,
+                    activeIndex = state.historyIndex,
+                    onJumpToStep = { stepIdx ->
+                        viewModel.handleIntent(EditorIntent.JumpToHistoryStep(stepIdx))
+                    },
+                    onDismiss = { shell = shell.closeModal() }
+                )
+            }
+            EditorModalSlot.RepeatDialog -> {
+                if (selectedLayer != null) {
+                    RepeatGeneratorDialog(
+                        sourceLayerName = selectedLayer.name,
+                        onGenerate = { config ->
+                            viewModel.handleIntent(EditorIntent.GenerateRepeatPattern(config))
+                            shell = shell.closeModal()
+                        },
+                        onDismiss = { shell = shell.closeModal() }
+                    )
+                }
+            }
+            EditorModalSlot.Settings -> {
+                val isDarkSettings = when (state.themeMode) {
+                    "DARK" -> true
+                    "LIGHT" -> false
+                    else -> androidx.compose.foundation.isSystemInDarkTheme()
+                }
+                Dialog(
+                    onDismissRequest = { shell = shell.closeModal() },
+                    properties = DialogProperties(
+                        usePlatformDefaultWidth = false,
+                        decorFitsSystemWindows = false
+                    )
+                ) {
+                    com.example.ui.hyperos.HyperOSSettingsScreen(
+                        onBack = { shell = shell.closeModal() },
+                        darkTheme = isDarkSettings,
+                        editorState = state,
+                        onIntent = { viewModel.handleIntent(it) },
+                        onImportFontsClick = { folderFontPickerLauncher.launch(null) },
+                        onImportSingleFontClick = { singleFontPickerLauncher.launch(arrayOf("*/*")) },
+                        fontFilesCount = customFontsCount
+                    )
+                }
+            }
+            EditorModalSlot.KeyboardShortcuts -> {
+                KeyboardShortcutsDialog(
+                    onDismiss = { shell = shell.closeModal() }
+                )
+            }
+            EditorModalSlot.BrandKits -> {
+                BrandKitManagerDialog(
+                    kits = state.brandKits,
+                    projectName = state.projectName,
+                    layers = state.layers,
+                    onSaveKit = { kit ->
+                        viewModel.handleIntent(EditorIntent.SaveBrandKit(kit))
+                        Toast.makeText(context, "Saved offline Brand Kit: ${kit.name}", Toast.LENGTH_SHORT).show()
+                    },
+                    onDeleteKit = { id ->
+                        viewModel.handleIntent(EditorIntent.DeleteBrandKit(id))
+                    },
+                    onApplySwatchColor = { argb ->
+                        val target = selectedLayer
+                        if (target != null) {
+                            viewModel.handleIntent(
+                                EditorIntent.UpdateLayer(
+                                    layer = target.copy(fillColor = argb, fillType = FillType.SOLID),
+                                    saveUndo = true
+                                )
+                            )
+                            Toast.makeText(context, "Applied Brand Kit color to ${target.name}", Toast.LENGTH_SHORT).show()
+                        } else {
+                            viewModel.handleIntent(EditorIntent.UpdateArtboard(color = argb))
+                            Toast.makeText(context, "Applied Brand Kit color to Artboard", Toast.LENGTH_SHORT).show()
+                        }
+                    },
+                    onDismiss = { shell = shell.closeModal() }
+                )
+            }
+            EditorModalSlot.None -> Unit
         }
 
         if (state.showColorPicker) {
@@ -3029,76 +3017,6 @@ fun EditorScreen(
                 onDismiss = {
                     viewModel.handleIntent(EditorIntent.ShowExport(false))
                 }
-            )
-        }
-
-        if (showHistorySheet) {
-            VisualHistorySheet(
-                entries = state.historyEntries,
-                activeIndex = state.historyIndex,
-                onJumpToStep = { stepIdx ->
-                    viewModel.handleIntent(EditorIntent.JumpToHistoryStep(stepIdx))
-                },
-                onDismiss = { showHistorySheet = false }
-            )
-        }
-
-        if (showRepeatDialog && selectedLayer != null) {
-            RepeatGeneratorDialog(
-                sourceLayerName = selectedLayer.name,
-                onGenerate = { config ->
-                    viewModel.handleIntent(EditorIntent.GenerateRepeatPattern(config))
-                    showRepeatDialog = false
-                },
-                onDismiss = { showRepeatDialog = false }
-            )
-        }
-
-        if (showSettingsDialog) {
-            SettingsDialog(
-                state = state,
-                onDismiss = { showSettingsDialog = false },
-                onIntent = { viewModel.handleIntent(it) },
-                onImportFontsClick = { folderFontPickerLauncher.launch(null) },
-                onImportSingleFontClick = { singleFontPickerLauncher.launch(arrayOf("*/*")) },
-                fontFilesCount = customFontsCount
-            )
-        }
-
-        if (showKeyboardShortcutsDialog) {
-            KeyboardShortcutsDialog(
-                onDismiss = { showKeyboardShortcutsDialog = false }
-            )
-        }
-
-        if (showBrandKitDialog) {
-            BrandKitManagerDialog(
-                kits = state.brandKits,
-                projectName = state.projectName,
-                layers = state.layers,
-                onSaveKit = { kit ->
-                    viewModel.handleIntent(EditorIntent.SaveBrandKit(kit))
-                    Toast.makeText(context, "Saved offline Brand Kit: ${kit.name}", Toast.LENGTH_SHORT).show()
-                },
-                onDeleteKit = { id ->
-                    viewModel.handleIntent(EditorIntent.DeleteBrandKit(id))
-                },
-                onApplySwatchColor = { argb ->
-                    val target = selectedLayer
-                    if (target != null) {
-                        viewModel.handleIntent(
-                            EditorIntent.UpdateLayer(
-                                layer = target.copy(fillColor = argb, fillType = FillType.SOLID),
-                                saveUndo = true
-                            )
-                        )
-                        Toast.makeText(context, "Applied Brand Kit color to ${target.name}", Toast.LENGTH_SHORT).show()
-                    } else {
-                        viewModel.handleIntent(EditorIntent.UpdateArtboard(color = argb))
-                        Toast.makeText(context, "Applied Brand Kit color to Artboard", Toast.LENGTH_SHORT).show()
-                    }
-                },
-                onDismiss = { showBrandKitDialog = false }
             )
         }
     }

@@ -22,12 +22,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.RotateRight
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.ControlPointDuplicate
-import androidx.compose.material.icons.filled.Layers
-import androidx.compose.material.icons.filled.Remove
-import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.automirrored.rounded.RotateRight
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.ControlPointDuplicate
+import androidx.compose.material.icons.rounded.Layers
+import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -73,8 +73,9 @@ fun PhoneThumbMiniInspectorPill(
     Surface(
         shape = RoundedCornerShape(24.dp),
         color = cs.surfaceContainerHigh,
-        border = BorderStroke(1.dp, cs.outlineVariant),
-        tonalElevation = 6.dp,
+        border = BorderStroke(0.5.dp, cs.outlineVariant),
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
         modifier = modifier.testTag("phone_mini_inspector_pill")
     ) {
         Row(
@@ -109,7 +110,7 @@ fun PhoneThumbMiniInspectorPill(
                 },
                 modifier = Modifier.testTag("mini_inspector_opacity_minus")
             ) {
-                Icon(Icons.Default.Remove, contentDescription = "Decrease opacity", modifier = Modifier.size(16.dp))
+                Icon(Icons.Rounded.Remove, contentDescription = "Decrease opacity", modifier = Modifier.size(16.dp))
             }
 
             Text(
@@ -126,7 +127,7 @@ fun PhoneThumbMiniInspectorPill(
                 },
                 modifier = Modifier.testTag("mini_inspector_opacity_plus")
             ) {
-                Icon(Icons.Default.Add, contentDescription = "Increase opacity", modifier = Modifier.size(16.dp))
+                Icon(Icons.Rounded.Add, contentDescription = "Increase opacity", modifier = Modifier.size(16.dp))
             }
 
             VerticalDivider(modifier = Modifier.height(22.dp))
@@ -137,21 +138,21 @@ fun PhoneThumbMiniInspectorPill(
                 },
                 modifier = Modifier.testTag("mini_inspector_rotate_btn")
             ) {
-                Icon(Icons.AutoMirrored.Filled.RotateRight, contentDescription = "Rotate 15 degrees", modifier = Modifier.size(18.dp))
+                Icon(Icons.AutoMirrored.Rounded.RotateRight, contentDescription = "Rotate 15 degrees", modifier = Modifier.size(18.dp))
             }
 
             IconButton(
                 onClick = onDuplicate,
                 modifier = Modifier.testTag("mini_inspector_duplicate_btn")
             ) {
-                Icon(Icons.Default.ControlPointDuplicate, contentDescription = "Duplicate layer", modifier = Modifier.size(18.dp))
+                Icon(Icons.Rounded.ControlPointDuplicate, contentDescription = "Duplicate layer", modifier = Modifier.size(18.dp))
             }
 
             IconButton(
                 onClick = onOpenFullInspector,
                 modifier = Modifier.testTag("mini_inspector_edit_btn")
             ) {
-                Icon(Icons.Default.Tune, contentDescription = "Open full inspector", tint = cs.primary, modifier = Modifier.size(20.dp))
+                Icon(Icons.Rounded.Tune, contentDescription = "Open full inspector", tint = cs.primary, modifier = Modifier.size(20.dp))
             }
         }
     }
@@ -165,11 +166,13 @@ fun PhoneThumbMiniInspectorPill(
 fun DualTabbedStudioDock(
     layersContent: @Composable (Modifier) -> Unit,
     inspectorContent: @Composable (Modifier) -> Unit,
+    photoContent: (@Composable (Modifier) -> Unit)? = null,
     initialTab: Int = 1,
     modifier: Modifier = Modifier
 ) {
     val cs = MaterialTheme.colorScheme
-    var activeTab by remember(initialTab) { mutableIntStateOf(initialTab.coerceIn(0, 1)) }
+    val maxTabIndex = if (photoContent != null) 2 else 1
+    var activeTab by remember(initialTab, maxTabIndex) { mutableIntStateOf(initialTab.coerceIn(0, maxTabIndex)) }
 
     Column(
         modifier = modifier
@@ -179,17 +182,17 @@ fun DualTabbedStudioDock(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                .padding(horizontal = 8.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             FilterChip(
                 selected = activeTab == 0,
                 onClick = { activeTab = 0 },
                 leadingIcon = {
-                    Icon(Icons.Default.Layers, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Icon(Icons.Rounded.Layers, contentDescription = null, modifier = Modifier.size(16.dp))
                 },
-                label = { Text("Layers", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold) },
+                label = { Text("Layers", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, maxLines = 1) },
                 modifier = Modifier
                     .weight(1f)
                     .heightIn(min = 48.dp)
@@ -199,14 +202,25 @@ fun DualTabbedStudioDock(
                 selected = activeTab == 1,
                 onClick = { activeTab = 1 },
                 leadingIcon = {
-                    Icon(Icons.Default.Tune, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Icon(Icons.Rounded.Tune, contentDescription = null, modifier = Modifier.size(16.dp))
                 },
-                label = { Text("Inspector", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold) },
+                label = { Text("Edit", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, maxLines = 1) },
                 modifier = Modifier
                     .weight(1f)
                     .heightIn(min = 48.dp)
                     .testTag("dual_dock_tab_inspector")
             )
+            if (photoContent != null) {
+                FilterChip(
+                    selected = activeTab == 2,
+                    onClick = { activeTab = 2 },
+                    label = { Text("Photo", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, maxLines = 1) },
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .testTag("dual_dock_tab_photo")
+                )
+            }
         }
         HorizontalDivider(color = cs.outlineVariant)
         Box(
@@ -214,10 +228,10 @@ fun DualTabbedStudioDock(
                 .weight(1f)
                 .fillMaxWidth()
         ) {
-            if (activeTab == 0) {
-                layersContent(Modifier.fillMaxSize())
-            } else {
-                inspectorContent(Modifier.fillMaxSize())
+            when (activeTab) {
+                0 -> layersContent(Modifier.fillMaxSize())
+                2 -> photoContent?.invoke(Modifier.fillMaxSize()) ?: inspectorContent(Modifier.fillMaxSize())
+                else -> inspectorContent(Modifier.fillMaxSize())
             }
         }
     }
